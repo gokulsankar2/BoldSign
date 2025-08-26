@@ -1,0 +1,725 @@
+﻿@page "/listdocument"
+@using System.Globalization;
+@using BoldSignForReal.Services
+@using Syncfusion.Blazor.Grids;
+@using Syncfusion.Blazor.SfPdfViewer;
+@using Syncfusion.Blazor.Popups;
+@using BoldSign.Api;
+@using BoldSign.Model;
+@inject NavigationManager NavigationManager
+@rendermode InteractiveServer
+@inject IJSRuntime JS
+@inject PersistentComponentState state
+@inject DocumentListService ListService
+@implements IDisposable
+
+<h3>ListDocument</h3>
+
+<table class="table">
+    <thead>
+        <tr>
+            <th>Document ID</th>
+            <th>Message Title</th>
+            <th>Status</th>
+            <th>Created Date</th>
+            <th>Actions</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var document in documentList.Result)
+        {
+            <tr class="hover-element">
+                <td>@document.DocumentId</td>
+                <td>@document.MessageTitle</td>
+                <td>@document.Status</td>
+                <td>@LongToDateTime(document.CreatedDate)</td>
+                <td @onclick="() => ViewDoc(document)">View</td>
+                <td @onclick="() => ShowDetails(document)">Edit</td>
+            </tr>
+        }
+    </tbody> @*displays all documents*@
+</table>
+
+@if (Document != null && showWindow != false)
+{
+    <div class="modal show d-block pb-45 fs-14 mb-0" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Document Details</h5>
+                    <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                </div>
+                <div class="d-flex pb-3 ml-3 font-weight-normal align-items-center">
+                    <div class="col-md-3 fs-14  overview_left  text-right pl-0">Document ID: </div>
+                    <div class="col-md-9 fs-14 overview_right">@Document.DocumentId</div>
+                </div>
+                <div class="d-flex pb-3 ml-3 font-weight-normal align-items-center">
+                    <div class="col-md-3 fs-14  overview_left  text-right pl-0">Message Title: </div>
+                    <div class="col-md-9 fs-14 overview_right">@Document.MessageTitle</div>
+                </div>
+                <div class="d-flex pb-3 ml-3 font-weight-normal align-items-center">
+                    <div class="col-md-3 fs-14  overview_left  text-right pl-0">Status: </div>
+                    <div class="col-md-9 fs-14 overview_right">@Document.Status</div>
+                </div>
+                <div class="d-flex pb-3 ml-3 font-weight-normal align-items-center">
+                    <div class="col-md-3 fs-14  overview_left  text-right pl-0">Signing Order: </div>
+                    <div class="col-md-9 fs-14 overview_right">@Document.EnableSigningOrder</div>
+                </div>
+                <div class="d-flex pb-3 ml-3 font-weight-normal align-items-center">
+                    <div class="col-md-3 fs-14  overview_left  text-right pl-0">Expiry Date: </div>
+                    <div class="col-md-9 fs-14 overview_right">@(Document.ExpiryDate != null ? LongToDateTime(Document.ExpiryDate) : "No expirary date")</div>
+                </div>
+                <div class="d-flex pb-3 ml-3 font-weight-normal align-items-center">
+                    <div class="col-md-3 fs-14  overview_left  text-right pl-0">Created On: </div>
+                    <div class="col-md-9 fs-14 overview_right">@LongToDateTime(Document.CreatedDate)</div>
+                </div>
+                <div class="d-flex pb-3 ml-3 font-weight-normal align-items-center">
+                    <div class="col-md-3 fs-14  overview_left  text-right pl-0">Brand ID: </div>
+                    <div class="col-md-9 fs-14 overview_right">@Document.BrandId</div>
+                </div>
+                @{
+                    if (!string.IsNullOrEmpty(Document_Properties.DeclineMessage))
+                    {
+                        <div class="d-flex pb-3 ml-3 font-weight-normal align-items-center">
+                            <div class="col-md-3 fs-14  overview_left  text-right pl-0">Decline Message: </div>
+                            <div class="col-md-9 fs-14 overview_right">@Document_Properties.DeclineMessage</div>
+                        </div>
+                    }
+                }
+                @{
+                    if (!string.IsNullOrEmpty(Document_Properties.RevokeMessage))
+                    {
+                        <div class="d-flex pb-3 ml-3 font-weight-normal align-items-center">
+                            <div class="col-md-3 fs-14  overview_left  text-right pl-0">Revoke Message: </div>
+                            <div class="col-md-9 fs-14 overview_right">@Document_Properties.RevokeMessage</div>
+                        </div>
+                    }
+                }
+                <div class="bs-vs-seprator border-none mb_32"></div>
+                <div class="tab-content">
+                    <div class="pb_32 fw-500">
+                        Recipient Details:
+                    </div>
+                    <div>
+                        <div>
+                            <table class="table table-bordered">
+                                <thead>
+                                    <tr>
+                                        <th class="th_head_bg" scope="col">Signer Name</th>
+                                        <th class="th_head_bg" scope="col">Signer Email</th>
+                                        <th class="th_head_bg" scope="col">Status</th>
+                                        <th class="th_head_bg" scope="col">Is Viewed</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var document in Document.SignerDetails)
+                                    {
+                                        <tr>
+                                            <td>@document.SignerName</td>
+                                            <td>@document.SignerEmail</td>
+                                            <td>@document.Status</td>
+                                            <td>@document.IsViewed</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex-container">
+                    <button class="btn btn-primary" @onclick="() => DownloadDocument()">Download Document</button>
+                    <div class="spacer"></div>
+                    <button class="btn btn-primary" @onclick="() => DeleteDocument()">Delete</button>
+                    <div class="spacer"></div>
+                    @* <button class="btn btn-primary" @onclick="() => DeclineDocument()">Decline</button>
+                    <div class="spacer"></div> *@
+                    <button class="btn btn-primary" @onclick="() => RevokeDocuments()">Revoke</button>
+                    <div class="spacer"></div>
+                    <button class="btn btn-primary" @onclick="() => ChangeDocumentSigner()">Change Signers</button>
+                    <div class="spacer"></div>
+                    <button class="btn btn-primary" @onclick="() => SendReminder()">Send Reminder</button>
+                    <div class="spacer"></div>
+                    <button class="btn btn-primary" @onclick="CloseModal">Close</button>
+                </div>
+                @if (!string.IsNullOrEmpty(errorMessage) && declineWindow == false && revokeWindow == false && changeSignerWindow == false)
+                {
+                    <div class="alert alert-danger">@errorMessage</div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@* @if (Document != null && declineWindow != false) {
+    <div class="modal show d-block pb-45 fs-14 mb-0" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Decline Document</h5>
+                    <button type="button" class="btn-close" @onclick="CloseDeclineModal"></button>
+                </div>
+                <div class="flex-container">
+                    <div class="form-group">
+                        <label for="declineMessage">Need a Decline Message:</label>
+                        <input type="text" id="declineMessage" @bind="declineMessage" placeholder="Decline Message" class="input-field" />
+                    </div>
+                </div>
+                <div class="flex-container">
+                    <button class="btn btn-primary" @onclick="() => DeclineDocument()">Decline Signature Request</button>
+                    <div class="spacer"></div>
+                    <button class="btn btn-primary" @onclick="CloseDeclineModal">Close</button>
+                </div>
+                @if (!string.IsNullOrEmpty(errorMessage))
+                {
+                    <div class="alert alert-danger">@errorMessage</div>
+                }
+            </div>
+        </div>
+    </div>
+} *@
+
+@if (Document != null && revokeWindow != false)
+{
+    <div class="modal show d-block pb-45 fs-14 mb-0" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Revoke Document</h5>
+                    <button type="button" class="btn-close" @onclick="CloseRevokeModal"></button>
+                </div>
+                <div class="flex-container">
+                    <div class="form-group">
+                        <label for="revokeMessage">Need a Revoke Message:</label>
+                        <input type="text" id="revokeMessage" @bind="revokeMessage" placeholder="Revoke Message" class="input-field" />
+                    </div>
+                </div>
+                <div class="flex-container">
+                    <button class="btn btn-primary" @onclick="() => RevokeDocuments()">Revoke Signature Request</button>
+                    <div class="spacer"></div>
+                    <button class="btn btn-primary" @onclick="CloseRevokeModal">Close</button>
+                </div>
+                @if (!string.IsNullOrEmpty(errorMessage))
+                {
+                    <div class="alert alert-danger">@errorMessage</div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@if (Document != null && changeSignerWindow != false)
+{
+    <div class="modal show d-block pb-45 fs-14 mb-0" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Change Document Signers</h5>
+                    <button type="button" class="btn-close" @onclick="CloseChangeModal"></button>
+                </div>
+                <div class="flex-container-small">
+                    <p>Current Document Signers. Choose one to be changed</p>
+                </div>
+                <div class="flex-container-small">
+                    <ul style="list-style-type: none">
+                        @foreach (var signers in Document.SignerDetails)
+                        {
+                            <li>
+                                <div class="@(oldSignerName == signers.SignerName && oldSignerEmail == signers.SignerEmail ? "click-text-active" : "click-text")" id="text" @onclick="(() => SetOldSigners(signers.SignerName, signers.SignerEmail))">
+                                    [@signers.SignerName, @signers.SignerEmail]
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                </div>
+                <div class="flex-container">
+                    <div class="form-group">
+                        <label for="newSignerName">New Signer Name</label>
+                        <input type="text" id="newSignerName" @bind="newSignerName" placeholder="New Signer Name" class="input-field" />
+                    </div>
+                    <div class="form-group">
+                        <label for="newSignerEmail">New Signer Email:</label>
+                        <input type="text" id="newSignerEmail" @bind="newSignerEmail" placeholder="New Signer Email" class="input-field" />
+                    </div>
+                </div>
+                <div class="flex-container">
+                    <div class="form-group">
+                        <label for="changeSignerMessage">Reason to change signer:</label>
+                        <input type="text" id="changeSignerMessage" @bind="changeSignerMessage" placeholder="Reason to change signer" class="input-field" />
+                    </div>
+                </div>
+                <div class="flex-container">
+                    <button class="btn btn-primary" @onclick="() => ChangeDocumentSigner()">Change Document Signers</button>
+                    <div class="spacer"></div>
+                    <button class="btn btn-primary" @onclick="CloseChangeModal">Close</button>
+                </div>
+                @if (changeSignerSuccess == true)
+                {
+                    <p>A Document Signer was changed from [@oldSignerNameDisplay, @oldSignerEmailDisplay] to [@newSignerNameDisplay, @newSignerEmailDisplay]</p>
+                }
+                @if (!string.IsNullOrEmpty(errorMessage))
+                {
+                    <div class="alert alert-danger">@errorMessage</div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@if (IsDialogOpened != false)
+{
+    <div>
+        <SfDialog Header="@DocumentPath" Width="90%" Height="90%" IsModal=true ShowCloseIcon="true">
+            <SfPdfViewer2 @ref="PdfViewerInstance" DocumentPath="@DocumentPath" EnableTextSelection="@IsTextSelectionEnabled" EnableStickyNotesAnnotation="@IsStickyNotesEnabled"
+                          EnableCommentPanel="@EnableCommentPanel" ToolbarSettings="@ToolbarSettings" AnnotationSettings="@AnnotationSettings" ContextMenuSettings="@ContextMenuSettings"
+                          Height="775px" Width="100%">
+                <PdfViewerEvents DocumentLoaded="@DocumentLoaded"></PdfViewerEvents>
+            </SfPdfViewer2>
+            <DialogEvents Opened="OnOpen" Closed="OnClose"></DialogEvents>
+        </SfDialog>
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(errorMessage) && showWindow == false && declineWindow == false)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+<style>
+    .hover-element:hover {
+        cursor: pointer;
+    }
+
+    .sign-button {
+        background-color: #0565FF;
+        color: white;
+        border: none;
+        padding: 10px 15px;
+        text-align: center;
+        text-decoration: none;
+        display: inline-block;
+        font-size: 16px;
+        margin-top: 10px;
+        cursor: pointer;
+        border-radius: 4px;
+        width: 100%;
+    }
+
+    .sign-button:hover {
+        background-color: #004cbf;
+    }
+
+    .flex-container {
+        display: flex;
+        margin: auto;
+        padding: 5px;
+    }
+
+    .flex-container-small {
+        display: flex;
+        margin: auto;
+        padding: 1px;
+    }
+
+    .spacer {
+        font-size: 0;
+        width: 15px;
+        line-height: 0;
+    }
+
+    .form-container {
+        margin-top: 20px;
+        padding: 20px;
+        border: 1px solid #ccc;
+        border-radius: 5px;
+        width: 100%;
+        max-width: 500px;
+        margin-bottom: 20px;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+    }
+
+    .form-group {
+        margin-bottom: 15px;
+        padding: 20px;
+        width: 100%;
+        max-width: 250px;
+        margin-bottom: 20px;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+    }
+
+    .input-field {
+        width: 100%;
+        padding: 8px;
+        margin-top: 5px;
+        box-sizing: border-box;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+    }
+
+    .click-text {
+        background: none;
+        font-size: 16px;
+        border: none;
+        cursor: pointer;
+        color: deepskyblue;
+        border: none;
+    }
+
+    .click-text-active {
+        background: none;
+        font-size: 16px;
+        border: none;
+        cursor: pointer;
+        color: darkorange;
+        border: none;
+    }
+</style>
+
+@code {
+    DocumentClient documentClient = new DocumentClient(new ApiClient("https://api.boldsign.com", "NzI2Nzg0OTUtZDYxNi00OWNmLTkxYjMtYzY0NmI2OWZjZTJm"));
+
+    private PersistingComponentStateSubscription persistingSubscription;
+    private string name = "Document Data List";
+
+    DocumentRecords documentList = new DocumentRecords();
+    Document? Document;
+    DocumentProperties? Document_Properties;
+    bool showWindow = false;
+    private string declineMessage = string.Empty;
+    bool declineWindow = false;
+    private string revokeMessage = string.Empty;
+    bool revokeWindow = false;
+    private string changeSignerMessage = string.Empty;
+    bool changeSignerWindow = false;
+    bool viewWindow = false;
+    private string oldSignerName = string.Empty;
+    private string oldSignerEmail = string.Empty;
+    private string oldSignerNameDisplay = string.Empty;
+    private string oldSignerEmailDisplay = string.Empty;
+    private string newSignerName = string.Empty;
+    private string newSignerEmail = string.Empty;
+    private string newSignerNameDisplay = string.Empty;
+    private string newSignerEmailDisplay = string.Empty;
+    private bool changeSignerSuccess = false;
+    private bool isClicked = false;
+    string errorMessage = string.Empty;
+    bool IsStickyNotesEnabled { get; set; } = true;
+    bool IsDialogOpened { get; set; } = false;
+    bool EnableCommentPanel { get; set; } = true;
+    PdfViewerAnnotationSettings AnnotationSettings { get; set; }
+    PdfViewerToolbarSettings ToolbarSettings { get; set; }
+    PdfViewerContextMenuSettings ContextMenuSettings { get; set; }
+    bool IsTextSelectionEnabled { get; set; } = false;
+    bool IsReadOnlyMode { get; set; } = false;
+
+    SfPdfViewer2 PdfViewerInstance { get; set; }
+    bool IsDialogVisible { get; set; } = false;
+    private string DocumentPath { get; set; } = string.Empty;
+    private string DialogHeader { get; set; }
+
+    protected override void OnInitialized()
+    {
+        persistingSubscription = state.RegisterOnPersisting(PersistData);
+
+        if (state.TryTakeFromJson<DocumentRecords>(name, out var persistedList))
+        {
+            documentList = persistedList;
+        }
+        else
+        {
+            if (ListService.DocumentList != null)
+            {
+                documentList = ListService.DocumentList;
+            }
+            else
+            {
+                Console.WriteLine("Calling Document Client");
+                documentList = documentClient.ListDocuments(1);
+                ListService.DocumentList = documentList;
+            }
+
+        }
+    }
+
+    private Task PersistData()
+    {
+        state.PersistAsJson(name, documentList);
+        return Task.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        persistingSubscription.Dispose();
+    }
+
+    private void ShowDetails(Document selectedDocument)
+    {
+        Document = selectedDocument;
+
+        showWindow = true;
+
+        Document_Properties = documentClient.GetProperties(selectedDocument.DocumentId);
+    }
+
+    private void ViewDoc(Document selectedDocument) //opens pdf viewer
+    {
+        Document_Properties = documentClient.GetProperties(selectedDocument.DocumentId); //GetProperties maxes out at 50
+        var route = System.Environment.ExpandEnvironmentVariables("%userprofile%/source/repos/BoldSignTestingAgain/BoldSignForReal");
+        try
+        {
+            foreach (var documentProp in Document_Properties.Files)
+            {
+                var documentStream = documentClient.DownloadDocument(selectedDocument.DocumentId);
+                using (var fileStream = File.Create(Path.Combine(route, $"{documentProp.DocumentName}")))
+                {
+                    documentStream.CopyTo(fileStream);
+                }
+
+                DocumentPath = $"{documentProp.DocumentName}"; 
+
+                errorMessage = string.Empty;
+                IsDialogOpened = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+    }
+
+    private void CloseModal()
+    {
+        Document = null;
+        showWindow = false;
+        errorMessage = string.Empty;
+
+        Document_Properties = null;
+    }
+
+    private void CloseDeclineModal()
+    {
+        declineWindow = false;
+        declineMessage = string.Empty;
+        errorMessage = string.Empty;
+    }
+
+    private void CloseRevokeModal()
+    {
+        revokeWindow = false;
+        revokeMessage = string.Empty;
+        errorMessage = string.Empty;
+    }
+
+    private void CloseChangeModal()
+    {
+        changeSignerWindow = false;
+        changeSignerMessage = string.Empty;
+        errorMessage = string.Empty;
+        changeSignerSuccess = false;
+        oldSignerName = string.Empty;
+        oldSignerEmail = string.Empty;
+        oldSignerNameDisplay = string.Empty;
+        oldSignerEmailDisplay = string.Empty;
+        newSignerName = string.Empty;
+        newSignerEmail = string.Empty;
+        newSignerNameDisplay = string.Empty;
+        newSignerEmailDisplay = string.Empty;
+    }
+
+    private DateTime LongToDateTime(long? date)
+    {
+        DateTime dt = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds((double)date).AddHours(-4);
+        return dt;
+    }
+
+    private void DownloadDocument()
+    {
+        var selectedDocument = Document;
+        var route = System.Environment.ExpandEnvironmentVariables("%userprofile%/downloads/");
+        try
+        {
+            foreach (var documentProp in Document_Properties.Files)
+            {
+                var documentStream = documentClient.DownloadDocument(selectedDocument.DocumentId);
+                using (var fileStream = File.Create(Path.Combine(route, $"{documentProp.DocumentName}.pdf")))
+                {
+                    documentStream.CopyTo(fileStream);
+                }
+            }
+
+            errorMessage = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+    }
+
+    private void DeleteDocument()
+    {
+        try
+        {
+            documentClient.DeleteDocument(Document.DocumentId);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+    }
+
+    private void DeclineDocument()
+    {
+        if (declineWindow && !string.IsNullOrWhiteSpace(declineMessage) && Document_Properties != null && Document.Status != DocumentStatus.Declined && Document_Properties.Status != DocumentStatus.Declined)
+        {
+            Document.Status = DocumentStatus.Declined;
+            Document_Properties.Status = DocumentStatus.Declined;
+            Document_Properties.DeclineMessage = declineMessage;
+
+            declineWindow = false;
+            declineMessage = string.Empty;
+            StateHasChanged();
+        }
+        else if (Document.Status == DocumentStatus.Declined || Document_Properties.Status == DocumentStatus.Declined)
+        {
+            errorMessage = "Document has already been declined";
+        }
+        else if (declineWindow && string.IsNullOrWhiteSpace(declineMessage))
+        {
+            errorMessage = "Need to specify a decline message";
+        }
+        else
+        {
+            declineWindow = true;
+        }
+    }
+
+    private void RevokeDocuments()
+    {
+        if (revokeWindow && !string.IsNullOrWhiteSpace(revokeMessage) && Document_Properties != null && Document.Status != DocumentStatus.Revoked && Document_Properties.Status != DocumentStatus.Revoked)
+        {
+            try
+            {
+                documentClient.RevokeDocument(Document.DocumentId, revokeMessage);
+
+                revokeWindow = false;
+                revokeMessage = string.Empty;
+                StateHasChanged();
+            }
+            catch (Exception ex)
+            {
+                errorMessage = $"Error: {ex.Message}";
+            }
+        }
+        else if (Document.Status == DocumentStatus.Revoked || Document_Properties.Status == DocumentStatus.Revoked)
+        {
+            errorMessage = "Document has already been revoked";
+        }
+        else if (revokeWindow && string.IsNullOrWhiteSpace(revokeMessage))
+        {
+            errorMessage = "Need to specify a revoke message";
+        }
+        else
+        {
+            revokeWindow = true;
+        }
+    }
+
+    private void SetOldSigners(string oldSignerName, string oldSignerEmail)
+    {
+        this.oldSignerName = oldSignerName;
+        this.oldSignerEmail = oldSignerEmail;
+        StateHasChanged();
+    }
+
+    private void ChangeDocumentSigner()
+    {
+        if (changeSignerWindow && !string.IsNullOrWhiteSpace(changeSignerMessage) && Document != null && Document.Status == DocumentStatus.InProgress && Document_Properties.Status == DocumentStatus.InProgress && oldSignerEmail != newSignerEmail)
+        {
+            try
+            {
+                documentClient.ChangeRecipient(Document.DocumentId, oldSignerEmail, changeSignerMessage, newSignerName, newSignerEmail);
+                oldSignerNameDisplay = oldSignerName;
+                oldSignerEmailDisplay = oldSignerEmail;
+                newSignerNameDisplay = newSignerName;
+                newSignerEmailDisplay = newSignerEmail;
+                changeSignerSuccess = true;
+            }
+            catch (Exception ex)
+            {
+                errorMessage = $"Error: {ex.Message}";
+            }
+        }
+        else if (Document.Status != DocumentStatus.InProgress || Document_Properties.Status != DocumentStatus.InProgress)
+        {
+            errorMessage = "Documents can only change signers if they are In Progress";
+        }
+        else if (changeSignerWindow && oldSignerEmail == newSignerEmail)
+        {
+            errorMessage = "The new signer recipient must have a unique email";
+        }
+        else if (changeSignerWindow && string.IsNullOrWhiteSpace(changeSignerMessage))
+        {
+            errorMessage = "Need to specify a reason to change signers";
+        }
+        else
+        {
+            changeSignerWindow = true;
+        }
+    }
+
+    private void SendReminder()
+    {
+        documentClient.RemindDocument(
+            documentId: Document.DocumentId,
+            reminderMessage: new ReminderMessage(message: "Please sign this document soon")
+        );
+    }
+
+    private void OnOpen()
+    {
+        IsDialogOpened = true;
+    }
+
+    private void OnClose()
+    {
+        IsDialogOpened = false;
+
+        foreach (var documentProp in Document_Properties.Files)
+        {
+            File.Delete(documentProp.DocumentName);
+        }
+    }
+
+    private async Task DocumentLoaded(LoadEventArgs args)
+    {
+        if (IsReadOnlyMode)
+        {
+            List<Syncfusion.Blazor.SfPdfViewer.FormField> fields = await PdfViewerInstance.RetrieveFormFieldsAsync();
+            for (int i = 0; i < fields.Count(); i++)
+            {
+                fields[i].IsReadOnly = true;
+                await PdfViewerInstance.UpdateFormFieldsAsync(fields[i]);
+            }
+        }
+    }
+
+    public class Data
+    {
+        public string DocumentId { get; set; }
+
+        public string MessageTitle { get; set; }
+
+        public string Status { get; set; }
+
+        public string CreatedDate { get; set; }
+
+    }
+}
+

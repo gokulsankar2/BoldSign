@@ -1,0 +1,7 @@
+C:\Users\isabel.seville\Source\Repos\BoldSignTestingAgain\BlazorSfPdfViewer\obj\Debug\net8.0\DocumentList.csproj.AssemblyReference.cache
+C:\Users\isabel.seville\Source\Repos\BoldSignTestingAgain\BlazorSfPdfViewer\obj\Debug\net8.0\DocumentList.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\isabel.seville\Source\Repos\BoldSignTestingAgain\BlazorSfPdfViewer\obj\Debug\net8.0\DocumentList.AssemblyInfoInputs.cache
+C:\Users\isabel.seville\Source\Repos\BoldSignTestingAgain\BlazorSfPdfViewer\obj\Debug\net8.0\DocumentList.AssemblyInfo.cs
+C:\Users\isabel.seville\Source\Repos\BoldSignTestingAgain\BlazorSfPdfViewer\obj\Debug\net8.0\DocumentList.csproj.CoreCompileInputs.cache
+C:\Users\isabel.seville\Source\Repos\BoldSignTestingAgain\BlazorSfPdfViewer\obj\Debug\net8.0\DocumentList.MvcApplicationPartsAssemblyInfo.cache
+C:\Users\isabel.seville\Source\Repos\BoldSignTestingAgain\BlazorSfPdfViewer\obj\Debug\net8.0\DocumentList.sourcelink.json

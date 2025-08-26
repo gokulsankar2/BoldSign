@@ -1,0 +1,220 @@
+﻿@page "/sendtemplate/{TemplateId}"
+@rendermode InteractiveServer
+@inject NavigationManager NavigationManager
+@inject TemplateClient TemplateClient
+@inject DocumentClient DocumentClient
+@inject IJSRuntime JSRuntime
+
+<h3>SendTemplate</h3>
+
+<InputSelect @bind-Value="selectedRoleName">
+    @foreach (var role in roles)
+    {
+        <option value="@role.RoleName">@role.RoleName</option>
+    }
+</InputSelect>
+
+@if (selectedRole != null)
+{
+    <div class="form-container">
+        <div class="form-group">
+            <label for="signerName">Signer Name:</label>
+            <input type="text" id="signerName" @bind="@selectedRole.SignerName" placeholder="Enter signer's name" class="input-field" />
+        </div>
+        <div class="form-group">
+            <label for="signerEmail">Signer Email:</label>
+            <input type="email" id="signerEmail" @bind="@selectedRole.SignerEmail" placeholder="Enter signer's email" class="input-field" />
+        </div>
+    </div>
+}
+
+<div class="form-container">
+    <div class="form-group">
+        <label for="Title">Title:</label>
+        <input type="text" id="Title" @bind="@Title" placeholder="Title" class="input-field" />
+    </div>
+    <div class="form-group">
+        <label for="Message">Message:</label>
+        <input type="text" id="Message" @bind="@Message" placeholder="Message" class="input-field" />
+    </div>
+</div>
+
+
+<div>
+    <button class="btn btn-primary" @onclick="SendDocumentFromTemplate">Send Document </button>
+</div>
+
+@if (success == true)
+{
+    <p>Document Sent Successfully</p>
+}
+
+@if (!string.IsNullOrEmpty(errorMessage) || !string.IsNullOrWhiteSpace(errorMessage))
+{
+    <div class="alert alert-danger">@errorMessage </div>
+}
+
+<style>
+    .title {
+        color: #0565FF;
+        font-family: Arial, sans-serif;
+    }
+
+    .form-container {
+        margin-top: 20px;
+        padding: 20px;
+        border: 1px solid #ccc;
+        border-radius: 5px;
+        width: 100%;
+        max-width: 500px;
+        margin-bottom: 20px;
+    }
+
+    .form-group {
+        margin-bottom: 15px;
+    }
+
+    .input-field {
+        width: 100%;
+        padding: 8px;
+        margin-top: 5px;
+        box-sizing: border-box;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+    }
+
+    .sign-button {
+        background-color: #0565FF;
+        color: white;
+        border: none;
+        padding: 10px 15px;
+        text-align: center;
+        text-decoration: none;
+        display: inline-block;
+        font-size: 16px;
+        margin-top: 10px;
+        cursor: pointer;
+        border-radius: 4px;
+        width: 100%;
+    }
+
+    .sign-button:hover {
+        background-color: #004cbf;
+    }
+</style>
+
+@code {
+    [Parameter]
+    public string? TemplateId { get; set; }
+
+    TemplateProperties? templateProperties;
+    private string? selectedRoleName;
+    List<TemplateRole> TemplateRoles = new List<TemplateRole>();
+    List<Roles> roles = new List<Roles>();
+    private string errorMessage = string.Empty;
+    private string Title = string.Empty;
+    private string Message = string.Empty;
+    bool success = false;
+
+    public Roles? selectedRole
+    {
+        get
+        {
+            return roles.FirstOrDefault(r => r.RoleName == selectedRoleName);
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        TemplateClient templateClient = new TemplateClient(new ApiClient("https://api.boldsign.com", "NzI2Nzg0OTUtZDYxNi00OWNmLTkxYjMtYzY0NmI2OWZjZTJm"));
+        templateProperties = templateClient.GetProperties(TemplateId);
+
+        foreach (var role in templateProperties.Roles)
+        {
+            Roles temp = new Roles(roles.Count() + 1, role.SignerType, role.Name);
+            roles.Add(temp);
+        }
+    }
+
+    public class Roles
+    {
+        public int Index { get; set; }
+
+        public string? SignerName { get; set; }
+
+        public string? SignerEmail { get; set; }
+
+        public SignerType SignerType { get; set; }
+
+        public string RoleName { get; set; }
+
+        public Roles(int Index, string SignerName, string SignerEmail, SignerType SignerType, string RoleName)
+        {
+            this.Index = Index;
+            this.SignerName = SignerName;
+            this.SignerEmail = SignerEmail;
+            this.SignerType = SignerType;
+            this.RoleName = RoleName;
+        }
+
+        public Roles(int Index, SignerType SignerType, string RoleName)
+        {
+            this.Index = Index;
+            this.SignerType = SignerType;
+            this.RoleName = RoleName;
+        }
+    }
+
+    private void SendDocumentFromTemplate()
+    {
+        errorMessage = string.Empty;
+        Console.WriteLine(TemplateId.Trim());
+
+        foreach (var role in roles)
+        {
+            if ((string.IsNullOrEmpty(role.SignerName) || string.IsNullOrWhiteSpace(role.SignerEmail)) || (string.IsNullOrEmpty(role.SignerName) || string.IsNullOrWhiteSpace(role.SignerEmail)))
+            {
+                errorMessage = "Make sure all roles have a Signer Name and a Signer Email";
+            }
+        }
+
+        try
+        {
+            List<BoldSign.Model.Roles> BoldSignRoles = new List<BoldSign.Model.Roles>();
+            if (string.IsNullOrEmpty(errorMessage) && string.IsNullOrWhiteSpace(errorMessage))
+            {
+                foreach (var role in roles)
+                {
+                    var BoldSignRole = new BoldSign.Model.Roles()
+                        {
+                            RoleIndex = role.Index,
+                            SignerName = role.SignerName,
+                            SignerEmail = role.SignerEmail,
+                            SignerType = role.SignerType,
+                        };
+
+                    BoldSignRoles.Add(BoldSignRole);
+                }
+
+                var sendForSignFromTemplate = new SendForSignFromTemplate
+                {
+                    TemplateId = TemplateId.Trim(),
+                    Roles = BoldSignRoles,
+                    Title = Title,
+                    Message = Message,
+                };
+
+                var documentCreated = TemplateClient.SendUsingTemplate(sendForSignFromTemplate);
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+
+        if (errorMessage == string.Empty)
+        {
+            success = true;
+        }
+    }
+}

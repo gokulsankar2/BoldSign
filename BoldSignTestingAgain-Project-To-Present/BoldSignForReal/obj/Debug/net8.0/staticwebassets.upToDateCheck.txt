@@ -1,0 +1,7 @@
+wwwroot\app.css
+wwwroot\bootstrap\bootstrap.min.css
+wwwroot\bootstrap\bootstrap.min.css.map
+wwwroot\data\TechUseAcceptance.pdf
+wwwroot\data\TestOnePage.pdf
+wwwroot\favicon.png
+wwwroot\JS\DragAndDrop.js

@@ -1,0 +1,107 @@
+﻿@page "/dynamicrenderingtest"
+@using BoldSignForReal.Models.Fields
+@using BoldSignForReal.Components.Widgets
+@using Microsoft.JSInterop
+@using Syncfusion.Blazor.SfPdfViewer
+@inject IJSRuntime JSRuntime
+
+<h3>DynamicRenderingTest</h3>
+
+<button class="btn btn-primary" @onclick="CreateSignatureField">Create a new box</button>
+
+<div class="pdf-overlay-container">
+    <div class="pdf-viewer-wrapper">
+        <SfPdfViewer2 DocumentPath="@DocumentPath" Height="640px" Width="100%" />
+    </div>
+
+    <div class="overlay-layer">
+        @foreach (var item in SignatureFormFields)
+        {
+            <div class="draggable" id="draggable-@item.Id" style="left:@item.X}px; top:@item.Y}px;">
+                <div class="overlay-textbox">Text</div>
+            </div>
+        }
+    </div>
+</div>
+
+<style>
+    .sign-button {
+        background-color: #0565FF;
+        color: white;
+        border: none;
+        padding: 10px 15px;
+        text-align: center;
+        text-decoration: none;
+        display: inline-block;
+        font-size: 16px;
+        margin-top: 10px;
+        cursor: pointer;
+        border-radius: 4px;
+        width: 100%;
+    }
+
+    .sign-button:hover {
+        background-color: #004cbf;
+    }
+    
+    .pdf-overlay-container {
+        position: relative;
+        width: 100%;
+        height: 640px;
+    }
+
+    .pdf-viewer-wrapper {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 1;
+    }
+
+    .overlay-layer {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 10;
+    }
+
+    .draggable {
+        position: absolute;
+        touch-action: none;
+        user-select: none;
+        pointer-events: auto;
+        z-index: 11;
+    }
+
+    .overlay-textbox {
+        width: 100px;
+        height: 30px;
+        background-color: #0565FF;
+        color: white;
+        padding: 5px;
+        cursor: move;
+    }
+
+</style>
+
+@code {
+    private int pageNumber = 1;
+    private string DocumentPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @"source\repos\BoldSignTestingAgain\BoldSignForReal\wwwroot\data", "TEST.pdf");
+
+    List<BoldSignForReal.Models.Fields.SignatureField> SignatureFormFields = new List<BoldSignForReal.Models.Fields.SignatureField>();
+
+    public async Task CreateSignatureField()
+    {
+        SignatureFormFields.Add(new BoldSignForReal.Models.Fields.SignatureField(pageNumber));
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await JSRuntime.InvokeVoidAsync("dragAndDrop", ".draggable");
+    }
+}

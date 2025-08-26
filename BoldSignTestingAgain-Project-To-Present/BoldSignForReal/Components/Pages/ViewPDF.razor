@@ -1,0 +1,27 @@
+﻿@page "/viewpdf/{document}"  
+@using Syncfusion.Blazor.SfPdfViewer  
+@inject NavigationManager NavigationManager  
+@using System.IO  
+@using System  
+
+<h3>ViewPDF</h3>  
+
+<p>Document: @document</p>  
+
+<SfPdfViewer2 DocumentPath="@DocumentPath" ID="pdfviewer">  
+</SfPdfViewer2>  
+
+@code {  
+    [Parameter]  
+    public string? document { get; set; }  
+
+    public string DocumentPath { get; set; } = string.Empty;  
+
+    protected override void OnInitialized()  
+    {  
+        if (!string.IsNullOrEmpty(document))  
+        {  
+            DocumentPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @"source\repos\BoldSignTestingAgain\BoldSignForReal\wwwroot\data", document);  
+        }  
+    }  
+}

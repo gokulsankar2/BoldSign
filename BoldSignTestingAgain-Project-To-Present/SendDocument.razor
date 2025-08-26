@@ -1,0 +1,266 @@
+﻿@page "/senddocument"
+@rendermode InteractiveServer
+@using BoldSign.Api
+@using BoldSign.Model
+@using Microsoft.AspNetCore.Mvc
+@inject NavigationManager NavigationManager
+@inject TemplateClient TemplateClient
+@inject DocumentClient DocumentClient
+@inject IJSRuntime JSRuntime
+
+<h2 class="title">Send Document for Signature using BoldSign API</h2>
+<p>BoldSign API not working at all</p>
+
+<div style="margin-bottom: 20px; display: flex;">
+    <div>Select your file:</div>
+    <InputFile OnChange="FileUploaded" multiple />
+</div>
+
+<h4>Selected File</h4>
+<div>
+    <div>File name: @FileName</div>
+    <div>File size: @FileSize.ToString("n0") bytes</div>
+    <div>File type: @FileType</div>
+    <div>Last modified: @LastModified</div>
+</div>
+
+<div class="form-container">
+    <div class="form-group">
+        <label for="signerName">Signer Name:</label>
+        <input type="text" id="signerName" @bind="signerName" placeholder="Enter signer's name" class="input-field" />
+    </div>
+    <div class="form-group">
+        <label for="signerEmail">Signer Email:</label>
+        <input type="email" id="signerEmail" @bind="signerEmail" placeholder="Enter signer's email" class="input-field" />
+    </div>
+    <div class="form-group">
+        <label for="signerDocument">Signer Documents:</label>
+        <input type="text" id="signerDocument" @bind="signerDocument" placeholder="Enter document's to be signed'" class="input-field" />
+    </div>
+    <button class="btn btn-primary" @onclick="AddRecipients" disabled="@(!isFormValid)">Add Recipients</button>
+    <button class="btn btn-primary" @onclick="AddDocuments" disabled="@(signerDocument == string.Empty)">Add Document</button>
+    <button class="btn btn-primary" @onclick="SendDocuments" disabled="@(DocumentSigners.Count() == 0)">Send Document</button>
+
+    @if (DocumentSigners != null && DocumentSigners.Count > 0)
+    {
+        <p>Sending document to be signed to @string.Join(", ", SignerNames)</p>
+    }
+
+    @if (SignerDocuments != null && SignerDocuments.Count > 0)
+    {
+        <p>Sending the following documents to be signed @string.Join(", ", SignerDocuments)</p>
+    }
+</div>
+
+@if (!string.IsNullOrEmpty(signlink))
+{
+    <div class="document-container">
+        <h5>Sign the document:</h5>
+        <iframe id="iframeID" src="@signlink" height="600" width="100%" class="document-frame"></iframe>
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+@if (success == true)
+{
+    <div class="lh_19 pb_16 fs-16 bs_color_141D30 bs_text-success max_w_900"> 
+        A signature request was just sent to @string.Join(", and ", SignerNames) at the email @string.Join(", ", SignerEmails).
+    </div>
+}
+
+<style>
+    .title {
+        color: #0565FF;
+        font-family: Arial, sans-serif;
+    }
+    .form-container {
+        margin-top: 20px;
+        padding: 20px;
+        border: 1px solid #ccc;
+        border-radius: 5px;
+        width: 100%;
+        max-width: 500px;
+    }
+    .form-group {
+        margin-bottom: 15px;
+    }
+    .input-field {
+        width: 100%;
+        padding: 8px;
+        margin-top: 5px;
+        box-sizing: border-box;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+    }
+    .sign-button {
+        background-color: #0565FF;
+        color: white;
+        border: none;
+        padding: 10px 15px;
+        text-align: center;
+        text-decoration: none;
+        display: inline-block;
+        font-size: 16px;
+        margin-top: 10px;
+        cursor: pointer;
+        border-radius: 4px;
+        width: 100%;
+    }
+    .sign-button:hover {
+        background-color: #004cbf;
+    }
+    .document-container {
+        margin-top: 30px;
+        padding: 20px;
+        border: 1px solid #ccc;
+        border-radius: 5px;
+    }
+    .document-frame {
+        border: none;
+        border-radius: 4px;
+    }
+</style>
+
+@code {
+    private string FileName = string.Empty;
+    private long FileSize = 0;
+    private string FileType = string.Empty;
+    private DateTimeOffset LastModified;
+    const int MAX_FILESIZE = 5000 * 1024; // 5MB
+    private string signlink = string.Empty;
+    private string signerName = string.Empty;
+    private string signerEmail = string.Empty;
+    private string signerDocument = string.Empty;
+    private bool isFormValid =>
+        !string.IsNullOrWhiteSpace(signerName) &&
+        !string.IsNullOrWhiteSpace(signerEmail);
+    private string errorMessage = string.Empty;
+    private bool success = false;
+
+    List<DocumentSigner> DocumentSigners = new List<DocumentSigner>();
+    List<IDocumentFile> DocumentsToBeSigned = new List<IDocumentFile>();
+
+    List<string> SignerNames = new List<string>();
+    List<string> SignerEmails = new List<string>();
+    List<string> SignerDocuments = new List<string>();
+
+    public async Task FileUploaded(InputFileChangeEventArgs e)
+    {
+        var files = e.GetMultipleFiles();
+        foreach (var file in files)
+        {
+            if (file != null)
+            {
+                FileName = file.Name;
+                FileSize = file.Size;
+                FileType = file.ContentType;
+                LastModified = file.LastModified;
+
+                try
+                {
+                    var fileStream = file.OpenReadStream(MAX_FILESIZE);
+
+                    string currentDir = Directory.GetCurrentDirectory();
+                    var targetFilePath = Path.Combine(currentDir, file.Name);
+
+                    var targetStream = new FileStream(targetFilePath, FileMode.Create);
+                    await fileStream.CopyToAsync(targetStream);
+                    targetStream.Close();
+                }
+                catch (Exception exception)
+                {
+                    errorMessage = exception.Message;
+                }
+            }
+        }
+    }
+
+    private void AddDocuments()
+    {
+        DocumentsToBeSigned.Add(
+            new DocumentFilePath
+            {
+                ContentType = "application/pdf",
+                FilePath = signerDocument,
+            }
+        );
+
+        SignerDocuments.Add(signerDocument);
+
+        signerDocument = string.Empty;
+    }
+
+    private void AddRecipients()
+    {
+        DocumentSigners.Add(
+            new DocumentSigner(
+                signerName: signerName,
+                signerType: SignerType.Signer,
+                signerEmail: signerEmail,
+                formFields: new List<FormField>
+                {
+                    new FormField(
+                        id: "Signature" + (DocumentSigners.Count() > 0 ? DocumentSigners.Count() : 0),
+                        type: FieldType.Signature,
+                        pageNumber: 1,
+                        bounds: new Rectangle(x: 50, y: 50, width: 200, height: 30)),
+                })
+        );
+
+        if(signerDocument != string.Empty)
+        {
+            AddDocuments();
+        }
+
+        SignerNames.Add(signerName);
+        SignerEmails.Add(signerEmail);
+
+        signerName = string.Empty;
+        signerEmail = string.Empty;
+    }
+
+    private void SendDocuments()
+    {
+        if (DocumentSigners.Count() > 0)
+        {
+            errorMessage = string.Empty;
+            try
+            {
+                var apiClient = new ApiClient("https://api.boldsign.com", "OGY1YzMwM2QtOGM3NS00MDkzLWIyZGUtMDVlNDJmNDcwYWMz");
+
+                var documentClient = new DocumentClient(apiClient);
+
+                var documentDetails = new SendForSign
+                {
+                    Title = "Sent from API SDK",
+                    Message = "This is document message sent from API SDK",
+                    Signers = DocumentSigners,
+                    Files = DocumentsToBeSigned,
+                };
+
+                var documentCreated = documentClient.SendDocument(documentDetails);
+
+                errorMessage = string.Empty;
+            }
+            catch (Exception ex)
+            {
+                success = false;
+                errorMessage = $"Error: {ex.Message}";
+            }
+
+            if (errorMessage == string.Empty)
+            {
+                success = true;
+            }
+        }
+        else
+        {
+            errorMessage = "Need to add at least one signature request recipient";
+        }
+    }
+}
+

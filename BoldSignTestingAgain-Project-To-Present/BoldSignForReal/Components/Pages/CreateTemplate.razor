@@ -1,0 +1,863 @@
+﻿@page "/createtemplate1"
+@using BoldSignForReal.Components.Widgets
+@using BoldSignForReal.Services
+@using BoldSignForReal.Models.Fields
+@using Syncfusion.Blazor.SfPdfViewer
+@using Syncfusion.Blazor.PdfViewerServer
+@using Microsoft.JSInterop
+@using System.Threading.Tasks
+@rendermode InteractiveServer
+@inject NavigationManager NavigationManager
+@inject TemplateClient TemplateClient
+@inject DocumentClient DocumentClient
+@inject IJSRuntime JSRuntime
+
+<h3>CreateTemplate</h3>
+
+<div class="file-upload" style="margin-bottom: 20px; display: flex;">
+    <div>Select your file:</div>
+    <div class="spacer-horz"></div>
+    <InputFile OnChange="FileUploaded" multiple />
+</div>
+
+<div class="form-container">
+    <div class="form-group">
+        <label for="role_Name">Role:</label>
+        <input type="text" id="role_Name" @bind="role_Name" placeholder="Enter Role Name" class="input-field" />
+    </div>
+    <div class="form-group">
+        <label for="role_defaultSignerName">Default Recipient Name:</label>
+        <input type="email" id="role_defaultSignerName" @bind="role_defaultSignerName" placeholder="Default recipient name (optional)" class="input-field" />
+    </div>
+    <div class="form-group">
+        <label for="role_defaultSignerEmail">Default Recipient Email:</label>
+        <input type="text" id="role_defaultSignerEmail" @bind="role_defaultSignerEmail" placeholder="Default recipient email (optional)" class="input-field" />
+    </div>
+    <button class="btn btn-primary" @onclick="AddRole" disabled="@(!isRoleFormValid)">Add Role(s)</button>
+
+    <div class="spacer-vert"></div>
+    @if (TemplateRoles != null && TemplateRoles.Count > 0)
+    {
+        <p>Adding Role(s) @string.Join(", and ", RoleNames) to template</p>
+    }
+</div>
+
+<div class="form-container">
+    <div class="form-group">
+        <label for="signerDocument">Signer Documents:</label>
+        <input type="text" id="signerDocument" @bind="signerDocument" placeholder="Enter document's to be signed'" class="input-field" />
+    </div>
+    <button class="btn btn-primary" @onclick="AddDocuments" disabled="@(signerDocument == string.Empty && RoleNames.Count < 0)">Add Document(s)</button>
+    <button class="btn btn-primary" @onclick="Viewpdf" disabled="@(signerDocument == string.Empty && RoleNames.Count < 0)">View</button>
+
+    <div class="spacer-vert"></div>
+    @if (SignerDocuments != null && SignerDocuments.Count > 0)
+    {
+        <p>Sending the following document(s) to be signed @string.Join(", ", SignerDocuments)</p>
+    }
+</div>
+
+<div class="form-container">
+    <div class="form-group">
+        <label for="Title">Template Title:</label>
+        <input type="text" id="Title" @bind="Title" placeholder="Template Title" class="input-field" />
+    </div>
+    <div class="form-group">
+        <label for="DocumentTitle">Document Title:</label>
+        <input type="text" id="DocumentTitle" @bind="DocumentTitle" placeholder="Document Title" class="input-field" />
+    </div>
+    <div class="form-group">
+        <label for="DocumentMessage">Document Message</label>
+        <input type="text" id="DocumentMessage" @bind="DocumentMessage" placeholder="Document Message" class="input-field" />
+    </div>
+    <button class="btn btn-primary" @onclick="CreateTemplates" disabled="@(TemplateRoles.Count() == 0 && DocumentsToBeSigned.Count() == 0)">Create Template</button>
+    <button class="btn btn-primary" @onclick="Testing">Testing</button>
+</div>
+
+@if (showPdf == true)
+{
+    DocumentPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @"source\repos\BoldSignTestingAgain\BoldSignForReal\wwwroot\data", signerDocument);
+    <div class="pdf-overlay-container">
+        <div class="modal show d-block pb-45 fs-14 mb-0" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+            <div class="modal-dialog custom-modal-dialog">
+                <div class="modal-content custom-modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">View Pdf: @signerDocument</h5>
+                        <button type="button" class="btn-close" @onclick="Viewpdf"></button>
+                    </div>
+                    <div class="pdf-overlay-container custom-modal-body" style="position:relative">
+                        <SfPdfViewer2 DocumentPath="@DocumentPath" ID="pdfviewer" Height="100%" Width="100%" EnableTextSelection="false" EnableTextMarkupAnnotation="false" IsExtractText="false" ZoomMode="ZoomMode.FitToPage" PageCount="1">
+                            <PdfViewerEvents PageChanged="@OnPageChanged"> </PdfViewerEvents>
+                        </SfPdfViewer2>
+                    </div>
+
+                    <!-- Overlayed Button -->
+                    <div style="position:absolute; left: 100px; top: 25px;">
+                        <button class="overlay-button" @onclick="CreateSignatureFormField">Signature</button>
+                    </div>
+                    <div style="position:absolute; left: 100px; top: 75px;">
+                        <button class="overlay-button" @onclick="CreateEditableDateFormField">Editable Date</button>
+                    </div>
+
+                    @foreach (var item in SignatureFormFields)
+                    {
+                        var visible = item.PageNumber == currentPage;
+                        <div style="position:absolute; left: @(item.X); top: @(item.Y); pointer-events: auto;">
+                            <div class="draggable" id="sig-@item.Id" style="@(visible ? "display:block;" : "display:none;")">
+                                <div class="overlay-textbox"
+                                     @onclick="@(() => FormFieldMove(item))"
+                                     @ondblclick="@(() => FormFieldInfo(item, item.Required, item.Role))"
+                                     @oncontextmenu="@(() => DeleteField(item))"
+                                     @oncontextmenu:preventDefault="true">
+                                    Signature
+                                </div>
+                            </div>
+                        </div>
+                    }
+
+                    @foreach (var item in EditableDateFormFields)
+                    {
+                        var visible = item.PageNumber == currentPage;
+                        <div style="position:absolute; left: @(item.X); top: @(item.Y); pointer-events: auto;">
+                            <div class="draggable" id="editabledate-@item.Id" style="@(visible ? "display:block" : "display:none;")">
+                                <div class="overlay-textbox1"
+                                     @onclick="@(() => FormFieldMove(item))"
+                                     @ondblclick="@(() => FormFieldInfo(item, item.Required, item.Role))"
+                                     @oncontextmenu="@(() => DeleteField(item))"
+                                     @oncontextmenu:preventDefault="true">
+                                    Editable Date
+                                </div>
+                            </div>
+                        </div>
+                    }
+
+                    <div style="position:absolute; left: 1750px; top: 125px;">
+                        <button class="overlay-button" @onclick="SubmitFormFields">Submit Form Fields</button>
+                    </div>
+
+                    @if (showFormFieldInfo == true)
+                    {
+                        @if (formRequired)
+                        {
+                            <div style="position:absolute; left: 900px; top: 110px;">
+                                <input type="checkbox" @bind-value="formRequired" /> Required-True
+                            </div>
+                        }
+                        else
+                        {
+                            <div style="position:absolute; left: 900; top: 110px;">
+                                <input type="checkbox" @bind-value="formRequired" /> Required-False
+                            </div>
+                        }
+
+                        <div style="position:absolute; left: 900px; top: 150px;">
+                            <InputSelect @bind-Value="formRole">
+                                <option value="">-- Select a Role --</option>
+                                @foreach (var name in RoleNames)
+                                {
+                                    <option value="@name">@name</option>
+                                }
+                            </InputSelect>
+                        </div>
+                    }
+
+                    @if (!string.IsNullOrEmpty(errorMessage))
+                    {
+                        <div style="position:absolute; left: 1700px; top: 425px;" class="alert alert-danger">@errorMessage</div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (delField == true)
+{
+    <div class="modal show d-block pb-45 fs-14 mb-0" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog" style="position:absolute; left: @(fieldToDeleteX)px; top: @(fieldToDeleteY)px;">
+            <div class="modal-content custom-modal-delete">
+                <div class="modal-header">
+                    <button type="button" class="btn-close" @onclick="@(() => delField = false)"></button>
+                </div>
+                <div class="btn btn-primary" @onclick="@(() => DeleteField(fieldToDelete))">Delete</div>
+            </div>
+        </div>
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(errorMessage) && showPdf == false)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+@if (success == true)
+{
+    <div class="lh_19 pb_16 fs-16 bs_color_141D30 bs_text-success max_w_900">
+        A template request titled @Title with the role(s) @string.Join(", and ", RoleNames) was created
+    </div>
+    Title = string.Empty;
+    DocumentTitle = string.Empty;
+}
+
+<style>
+    .title {
+        color: #0565FF;
+        font-family: Arial, sans-serif;
+    }
+
+    .form-container {
+        margin-top: 20px;
+        padding: 20px;
+        border: 1px solid #ccc;
+        border-radius: 5px;
+        width: 100%;
+        max-width: 500px;
+    }
+
+    .form-group {
+        margin-bottom: 15px;
+    }
+
+    .input-field {
+        width: 100%;
+        padding: 8px;
+        margin-top: 5px;
+        box-sizing: border-box;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+    }
+
+    .input-group-text {
+        padding: 5px;
+        border: none;
+        background: none;
+        width: 100%;
+    }
+
+    .sign-button {
+        background-color: #0565FF;
+        color: white;
+        border: none;
+        padding: 10px 15px;
+        text-align: center;
+        text-decoration: none;
+        display: inline-block;
+        font-size: 16px;
+        margin-top: 10px;
+        cursor: pointer;
+        border-radius: 4px;
+        width: 100%;
+    }
+
+    .sign-button:hover {
+        background-color: #004cbf;
+    }
+
+    .document-container {
+        margin-top: 30px;
+        padding: 20px;
+        border: 1px solid #ccc;
+        border-radius: 5px;
+    }
+
+    .document-frame {
+        border: none;
+        border-radius: 4px;
+    }
+
+    .spacer-vert {
+        font-size: 0;
+        height: 15px;
+        line-height: 0;
+    }
+
+    .spacer-horz {
+        font-size: 0;
+        width: 15px;
+        line-height: 0;
+    }
+
+    .custom-modal-dialog {
+        max-width: 95%;
+        height: 90vh;
+    }
+
+    .custom-modal-content {
+        height: 100%;
+    }
+
+    .custom-modal-body {
+        height: calc(100% - 56px);
+        overflow: auto;
+    }
+
+    .custom-modal-delete {
+        width: 150px;
+        height: 100px
+    }
+
+    .pdf-overlay-container {
+        position: relative;
+        width: 100%;
+        height: 100%;
+    }
+
+    .pdf-viewer-wrapper {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 1;
+    }
+
+    .overlay-layer {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 10;
+    }
+
+    .overlay-textbox {
+        width: 100px;
+        height: 30px;
+        background-color: #0565FF;
+        color: white;
+        padding: 5px;
+        cursor: move;
+    }
+
+    .overlay-textbox1 {
+        width: 125px;
+        height: 30px;
+        background-color: darkgoldenrod;
+        color: white;
+        padding: 5px;
+        cursor: move;
+    }
+
+    .overlay-button {
+        position: absolute;
+        top: 100px;
+        left: 50px;
+        z-index: 10;
+    }
+
+    .draggable {
+        position: absolute;
+        color: black;
+        touch-action: none;
+        user-select: none;
+        pointer-events: auto;
+        z-index: 11;
+    }
+
+    .resizable {
+        overflow: hidden;
+        touch-action: none;
+        /* This makes things *much* easier */
+        box-sizing: border-box;
+    }
+</style>
+
+@code {
+    TemplateClient templateClient = new TemplateClient(new ApiClient("https://api.boldsign.com", "OGY1YzMwM2QtOGM3NS00MDkzLWIyZGUtMDVlNDJmNDcwYWMz"));
+
+    private int currentPage = 1;
+    const int MAX_FILESIZE = 5000 * 1024; // 5MB
+    private string errorMessage = string.Empty;
+    private string signerDocument = string.Empty;
+    private string role_Name = string.Empty;
+    private string role_defaultSignerName = string.Empty;
+    private string role_defaultSignerEmail = string.Empty;
+    private bool isRoleFormValid => !string.IsNullOrWhiteSpace(role_Name);
+    private string Title = string.Empty;
+    private string DocumentTitle = string.Empty;
+    private string DocumentMessage = string.Empty;
+    private int index = 1;
+    private bool success = false;
+
+    private string formID = string.Empty;
+    private bool formRequired = false;
+    private string? formRole;
+    private int pageNumber = 0;
+    private int x = 0;
+    private int y = 0;
+    private FieldType fieldType;
+    private bool isFieldFormValid => !string.IsNullOrWhiteSpace(formID) &&
+        pageNumber != 0 &&
+        fieldType != 0;
+    private bool showPdf = false;
+    private string DocumentPath = string.Empty;
+    private bool delField = false;
+    private bool showFormFieldInfo = false;
+    private string lastFormField = string.Empty;
+    private object fieldToDelete = "Temp";
+    private double fieldToDeleteX = 0.0;
+    private double fieldToDeleteY = 0.0;
+
+
+    List<TemplateRole> TemplateRoles = new List<TemplateRole>();
+    List<IDocumentFile> DocumentsToBeSigned = new List<IDocumentFile>();
+    Dictionary<string, List<BoldSign.Model.FormField>> FormFieldsRolePair = new Dictionary<string, List<BoldSign.Model.FormField>>();
+    List<BoldSign.Model.FormField> FormFields = new List<BoldSign.Model.FormField>();
+
+    // List of dynamically created Form Fields
+    List<BoldSignForReal.Models.Fields.SignatureField> SignatureFormFields = new List<BoldSignForReal.Models.Fields.SignatureField>();
+    List<EditableDateField> EditableDateFormFields = new List<EditableDateField>();
+
+    List<string> RoleNames = new List<string>();
+    List<string> SignerNames = new List<string>();
+    List<string> SignerEmails = new List<string>();
+    List<string> SignerDocuments = new List<string>();
+
+    private void OnPageChanged(PageChangeEventArgs args)
+    {
+        currentPage = args.CurrentPageNumber;
+    }
+
+    public async Task FileUploaded(InputFileChangeEventArgs e)
+    {
+        var files = e.GetMultipleFiles();
+        foreach (var file in files)
+        {
+            if (file != null)
+            {
+                try
+                {
+                    var route = System.Environment.ExpandEnvironmentVariables("%userprofile%/source/repos/BoldSignTestingAgain/BoldSignForReal/wwwroot/data");
+                    var fileStream = file.OpenReadStream(MAX_FILESIZE);
+
+                    var targetFilePath = Path.Combine(route, file.Name);
+
+                    var targetStream = new FileStream(targetFilePath, FileMode.Create);
+                    await fileStream.CopyToAsync(targetStream);
+                    targetStream.Close();
+
+                    signerDocument = file.Name;
+                }
+                catch (Exception exception)
+                {
+                    errorMessage = exception.Message;
+                }
+            }
+        }
+    }
+
+    public async Task CreateSignatureFormField()
+    {
+        SignatureFormFields.Add(new BoldSignForReal.Models.Fields.SignatureField(currentPage));
+
+        formRole = string.Empty;
+        StateHasChanged();
+    }
+
+    public async Task CreateEditableDateFormField()
+    {
+        EditableDateFormFields.Add(new EditableDateField(currentPage));
+
+        formRole = string.Empty;
+        StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await JSRuntime.InvokeVoidAsync("dragAndDrop", ".draggable");
+    }
+
+    private void AddDocuments()
+    {
+        DocumentsToBeSigned.Add(
+            new DocumentFilePath
+            {
+                ContentType = "application/pdf",
+                FilePath = signerDocument,
+            }
+        );
+
+        SignerDocuments.Add(signerDocument);
+
+        signerDocument = string.Empty;
+    }
+
+    private void AddRole()
+    {
+        // var role = new TemplateRole
+        // {
+        //     Index = index,
+        //     Name = role_Name,
+        //     SignerType = SignerType.Signer,
+        //     FormFields = FormFields,
+        // };
+
+        if (!string.IsNullOrWhiteSpace(role_defaultSignerName))
+        {
+            // role.DefaultSignerName = role_defaultSignerName;
+            SignerNames.Add(role_defaultSignerName);
+            role_defaultSignerName = string.Empty;
+        }
+
+        if (!string.IsNullOrWhiteSpace(role_defaultSignerEmail))
+        {
+            // role.DefaultSignerEmail = role_defaultSignerEmail;
+            SignerEmails.Add(role_defaultSignerEmail);
+            role_defaultSignerEmail = string.Empty;
+        }
+
+        // TemplateRoles.Add(role);
+
+        // if (signerDocument != string.Empty)
+        // {
+        //     AddDocuments();
+        // }
+
+        RoleNames.Add(role_Name);
+        role_Name = string.Empty;
+    }
+
+    private void CreateTemplates()
+    {
+        if (!string.IsNullOrWhiteSpace(Title) && TemplateRoles.Count() > 0 && DocumentsToBeSigned.Count() > 0)
+        {
+            try
+            {
+                var templateRequest = new CreateTemplateRequest
+                {
+                    Title = Title,
+                    DocumentTitle = (DocumentTitle == null ? signerDocument : DocumentTitle),
+                    DocumentMessage = (DocumentMessage == null ? "This is a Template created using the BoldSign API SDK" : DocumentMessage),
+                    Roles = TemplateRoles,
+                    Files = DocumentsToBeSigned,
+                };
+                Console.WriteLine("Creating Template");
+                var templateCreated = templateClient.CreateTemplate(templateRequest);
+                errorMessage = string.Empty;
+            }
+            catch (Exception ex)
+            {
+                errorMessage = $"Error: {ex.Message}";
+            }
+        }
+        else if (string.IsNullOrWhiteSpace(Title))
+        {
+            errorMessage = "Your Template Needs a Title";
+        }
+        else if (TemplateRoles.Count() <= 0)
+        {
+            errorMessage = "Your Template needs at least one role";
+        }
+        else if (DocumentsToBeSigned.Count() <= 0)
+        {
+            errorMessage = "You need to specify a document for your template";
+        }
+
+        if (errorMessage == string.Empty)
+        {
+            success = true;
+        }
+    }
+
+    private void AddFormField(string id, FieldType type, bool isRequired, int pageNumber, float x, float y)
+    {
+        if (type == FieldType.Signature)
+        {
+            FormFields.Add(
+                new BoldSign.Model.FormField(
+                    id: id,
+                    type: type,
+                    isRequired: isRequired,
+                    pageNumber: pageNumber,
+                    bounds: new Rectangle(x: x, y: y, width: 200, height: 30))
+            );
+        }
+        else if (type == FieldType.EditableDate)
+        {
+            FormFields.Add(
+                new BoldSign.Model.FormField(
+                    id: id,
+                    type: type,
+                    isRequired: isRequired,
+                    pageNumber: pageNumber,
+                    bounds: new Rectangle(x: x, y: y, width: 200, height: 30),
+                    editableDateFieldSettings: new EditableDateFieldSettings(dateFormat: "MM/dd/yyyy", minDate: DateTime.Now, maxDate: DateTime.Now.AddDays(10)))
+            );
+        }
+    }
+
+    private void Viewpdf()
+    {
+        if (RoleNames.Count() > 0)
+        {
+            if (showPdf)
+            {
+                showPdf = false;
+            }
+            else
+            {
+                showPdf = true;
+            }
+
+            SignatureFormFields.Clear();
+            EditableDateFormFields.Clear();
+        }
+        else
+        {
+            errorMessage = "You must add a role before you start adding form fields";
+        }
+
+        // if (!string.IsNullOrWhiteSpace(signerDocument))
+        // {
+        //     NavigationManager.NavigateTo($"viewpdf/{signerDocument}");
+        // }
+    }
+
+    private async Task PromptDeleteField<T>(T field) where T : class
+    {
+        await Task.Delay(50);
+
+        if (field is BoldSignForReal.Models.Fields.SignatureField sig)
+        {
+            // Fetch coordinates
+            var coords = await JSRuntime.InvokeAsync<DraggableCoords>(
+                "getDraggableCoordinates",
+                $"sig-{sig.Id}"
+            );
+            Console.WriteLine(coords.x);
+            Console.WriteLine(coords.y);
+            Console.WriteLine(currentPage + " " + sig.PageNumber);
+            fieldToDeleteX = coords.x + 200;
+            fieldToDeleteY = coords.y - 100;
+            sig.X = coords.x;
+            sig.Y = coords.y;
+            Console.WriteLine(sig.X + ", " + sig.Y);
+        }
+        else if (field is EditableDateField date)
+        {
+            // Fetch coordinates
+            var coords = await JSRuntime.InvokeAsync<DraggableCoords>(
+                "getDraggableCoordinates",
+                $"editabledate-{date.Id}"
+            );
+            Console.WriteLine(coords.x);
+            Console.WriteLine(coords.y);
+            Console.WriteLine(date.Required);
+            fieldToDeleteX = coords.x + 200;
+            fieldToDeleteY = coords.y - 100;
+            date.X = coords.x;
+            date.Y = coords.y;
+            Console.WriteLine(date.X + ", " + date.Y);
+        }
+        else
+        {
+            Console.WriteLine("Unrecognized type when fetching coordinates");
+            return;
+        }
+
+        delField = true;
+        StateHasChanged();
+    }
+
+    public class DraggableCoords
+    {
+        public float x { get; set; }
+        public float y { get; set; }
+        public double width { get; set; }
+        public double height { get; set; }
+    }
+
+    private async void DeleteField<T>(T formField) where T : class
+    {
+        fieldToDelete = formField;
+
+        if (delField)
+        {
+            delField = false;
+        }
+        else
+        {
+            await PromptDeleteField(formField);
+            return;
+        }
+
+        switch (formField)
+        {
+            case BoldSignForReal.Models.Fields.SignatureField signatureField:
+                SignatureFormFields.Remove(signatureField);
+                break;
+            case EditableDateField dateField:
+                EditableDateFormFields.Remove(dateField);
+                break;
+            default:
+                Console.WriteLine("Default Switch Statement");
+                break;
+        }
+    }
+
+    private void FormFieldInfo<T>(T formField, bool required, string role) where T : class
+    {
+        if (showFormFieldInfo)
+        {
+            switch (formField)
+            {
+                case BoldSignForReal.Models.Fields.SignatureField signatureField:
+                    signatureField.Required = formRequired;
+                    signatureField.Role = formRole;
+                    break;
+                case EditableDateField dateField:
+                    dateField.Required = formRequired;
+                    dateField.Role = formRole;
+                    break;
+                default:
+                    Console.WriteLine("Default Switch Statement");
+                    break;
+            }
+            showFormFieldInfo = false;
+        }
+        else
+        {
+            formRequired = required;
+            formRole = role;
+            Console.WriteLine(formRequired);
+            Console.WriteLine(RoleNames.Count());
+            Console.WriteLine(formRole);
+            showFormFieldInfo = true;
+        }
+    }
+
+    private async Task FormFieldMove<T>(T field) where T : class
+    {
+        await Task.Delay(50);
+
+        switch (field)
+        {
+            case BoldSignForReal.Models.Fields.SignatureField sig:
+                var coords = await JSRuntime.InvokeAsync<DraggableCoords>(
+                    "getDraggableCoordinates",
+                    $"sig-{sig.Id}"
+                );
+                sig.X = coords.x;
+                sig.Y = coords.y;
+                break;
+            case EditableDateField date:
+                var coords1 = await JSRuntime.InvokeAsync<DraggableCoords>(
+                    "getDraggableCoordinates",
+                    $"editabledate-{date.Id}"
+                );
+                date.X = coords1.x;
+                date.Y = coords1.y;
+                break;
+            default:
+                Console.WriteLine("Unrecognized field type");
+                break;
+        }
+    }
+
+    private async Task SubmitFormFields()
+    {
+        foreach (var sig in SignatureFormFields)
+        {
+            var coords = await JSRuntime.InvokeAsync<DraggableCoords>(
+                "getDraggableCoordinates",
+                $"sig-{sig.Id}"
+            );
+            sig.X = coords.x;
+            sig.Y = coords.y;
+            string fixedId = "";
+            foreach (char c in sig.Id)
+            {
+                if (c == '-')
+                {
+                    fixedId += '_';
+                }
+                else
+                {
+                    fixedId += c;
+                }
+            }
+            AddFormField("Signature" + fixedId, FieldType.Signature, sig.Required, sig.PageNumber, (float)((sig.X - 798.0) < 0.0 ? 0.0 : sig.X - 798.0), (float)((sig.Y - 104.0) < 0.0 ? 0.0 : sig.Y - 104.0));
+            Console.WriteLine(((sig.X - 798.0) < 0.0 ? 0.0 : sig.X - 798.0));
+            Console.WriteLine(((sig.Y - 104.0) < 0.0 ? 0.0 : sig.Y - 104.0));
+
+            string role = sig.Role; // Assuming sig has a Role property
+            if (string.IsNullOrEmpty(role) || string.IsNullOrWhiteSpace(role))
+            {
+                Console.WriteLine("Make sure all of your form fields have a role specified");
+                errorMessage = "Make sure all of your form fields have a role specified. Check page " + sig.PageNumber;
+                FormFieldsRolePair.Clear();
+                return;
+            }
+
+            if (!FormFieldsRolePair.ContainsKey(role))
+            {
+                FormFieldsRolePair[role] = new List<BoldSign.Model.FormField>();
+            }
+
+            FormFieldsRolePair[role].Add(FormFields.Last());
+        }
+
+        foreach (var date in EditableDateFormFields)
+        {
+            var coords = await JSRuntime.InvokeAsync<DraggableCoords>(
+                "getDraggableCoordinates",
+                $"editabledate-{date.Id}"
+            );
+            date.X = coords.x;
+            date.Y = coords.y;
+            string fixedId = "";
+            foreach (char c in date.Id)
+            {
+                if (c == '-')
+                {
+                    fixedId += '_';
+                }
+                else
+                {
+                    fixedId += c;
+                }
+            }
+            AddFormField("EditableDate" + fixedId, FieldType.EditableDate, date.Required, date.PageNumber, (float)((date.X - 798.0) < 0.0 ? 0.0 : date.X - 798.0), (float)((date.Y - 104.0) < 0.0 ? 0.0 : date.Y - 104.0));
+            Console.WriteLine(((date.X - 798.0) < 0.0 ? 0.0 : date.X - 798.0));
+            Console.WriteLine(((date.Y - 104.0) < 0.0 ? 0.0 : date.Y - 104.0));
+
+            string role = date.Role; // Assuming sig has a Role property
+            if (string.IsNullOrEmpty(role) || string.IsNullOrWhiteSpace(role))
+            {
+                Console.WriteLine("Make sure all of your form fields have a role specified");
+                errorMessage = "Make sure all of your form fields have a role specified. Check page " + date.PageNumber;
+                FormFieldsRolePair.Clear();
+                return;
+            }
+
+            if (!FormFieldsRolePair.ContainsKey(role))
+            {
+                FormFieldsRolePair[role] = new List<BoldSign.Model.FormField>();
+            }
+
+            FormFieldsRolePair[role].Add(FormFields.Last());
+        }
+
+        foreach (var pair in FormFieldsRolePair)
+        {
+            var role = new TemplateRole
+            {
+                Index = index,
+                Name = pair.Key,
+                SignerType = SignerType.Signer,
+                FormFields = pair.Value,
+            };
+
+            index++;
+            TemplateRoles.Add(role);
+        }
+        Console.WriteLine("Forms Successfully Created");
+    }
+
+    private void Testing()
+    {
+        Console.WriteLine("Form Required: " + formRequired);
+        Console.WriteLine("Form Role: " + formRole);
+    }
+}

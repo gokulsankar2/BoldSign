@@ -1,0 +1,32 @@
+﻿@page "/form"
+@using Syncfusion.Blazor.SfPdfViewer
+@using Syncfusion.Blazor.Buttons
+
+<SfButton OnClick="@ExportAsStream">Export XML</SfButton>
+<SfButton OnClick="@ImportFromStream">Import XML</SfButton>
+
+<SfPdfViewer2 @ref=Viewer
+              DocumentPath="@DocumentPath"
+              Height="100%"
+              Width="100%" />
+
+@code
+{
+    SfPdfViewer2 Viewer;
+    public string DocumentPath { get; set; } = "pdf-succinctly.pdf";
+    Stream stream;
+
+    // Event triggers on Export XML button click.
+    public async void ExportAsStream()
+    {
+        // Export the form field data to an XML format stream.
+        stream = await Viewer.ExportFormFieldsAsync(FormFieldDataFormat.Xml);
+    }
+
+    // Event triggers on Import XML button click.
+    public async void ImportFromStream()
+    {
+        // Import the form field data from the XML format stream into the current PDF document.
+        await Viewer.ImportFormFieldsAsync(stream, FormFieldDataFormat.Xml);
+    }
+}

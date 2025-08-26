@@ -1,0 +1,898 @@
+﻿@page "/senddocument"
+@rendermode InteractiveServer
+@using System.ComponentModel.DataAnnotations
+@using BoldSign.Api
+@using BoldSignForReal
+@using BoldSignForReal.Models
+@using Syncfusion.Blazor.Buttons
+@using Syncfusion.Blazor.Data
+@using Syncfusion.Blazor.DataForm
+@using Syncfusion.Blazor.Grids
+@using Syncfusion.Blazor.Inputs
+@using Syncfusion.Blazor.Navigations
+@using Syncfusion.Blazor.Popups
+@using Syncfusion.Blazor.SfPdfViewer
+@*SENDING DOCUMENT*@
+
+<h3>Send Document </h3>
+<div class="control-section">
+    <div id="linear-stepper-section">
+        <div class="linear-stepper-control">
+            <SfStepper @ref="LinearStepperComponent" ID="linear-stepper" Linear="@linearMode" StepChanged="(args) => UpdateStepContent(args.ActiveStep)">
+                <StepperSteps>
+                    <StepperStep IconCss="sf-icon-form" Label="Signer Information"></StepperStep>
+                    <StepperStep IconCss="sf-icon-tasksheet" Label="Document Preparation"></StepperStep>
+                    <StepperStep IconCss="sf-icon-progress" Label="Message"></StepperStep>
+                    <StepperStep IconCss="sf-icon-submit" Label="Review!"></StepperStep>
+                </StepperSteps>
+            </SfStepper>
+            <br />
+        @if (IsPrevious)
+        {
+            <SfButton id="previousStep" style="margin-right:15px;" @onclick="@GoToPreviousStep" class="button">Back</SfButton>
+        }
+        
+        @if (IsNext)
+        {
+            <SfButton id="nextStep" @onclick="@GoToNextStep" class="button" disabled="@IsDisabled">Next</SfButton>
+        }
+        
+        @if (showWindow4 != false)
+            {
+                <SfButton @onclick="ConfirmationPopup" class="button">Send Documents</SfButton>
+            }
+        
+        @if (showConfirmPopup != false)
+            {
+                <SfDialog Header="Confirmation"Width="35%" Height="25%" ShowCloseIcon="true">
+                    Are you sure? <br /> 
+                    <br />
+                    <SfButton @onclick="OnClose" class="hover-element button">No, I want to go back</SfButton>
+                    <SfButton @onclick="SendDocuments" class="hover-element button">Yes, I want to send these files</SfButton>
+                    <DialogEvents OnClose="@OnClose"></DialogEvents>
+                </SfDialog>
+            }
+        
+        @if (viewSuccess != false)
+            {
+                <SfDialog Header="Document Sent!"Width="40%" Height="30%" ShowCloseIcon="true">
+                    <SfButton @onclick="() => UpdateStepContent(0)" class="hover-element button">Send more documents?</SfButton>
+                    <SfButton @onclick="OnClose" class="hover-element button">Do something else</SfButton>
+                    <DialogEvents OnClose="@OnClose"></DialogEvents>
+                </SfDialog>
+            }
+        
+        @if (viewFailure != false)
+            {
+                <SfDialog Header="Error!"Width="40%" Height="30%" ShowCloseIcon="true">
+                    @errorMessage <br /> 
+                    <SfButton @onclick="OnClose" class="hover-element button">Okay</SfButton>
+                    <DialogEvents OnClose="@OnClose"></DialogEvents>
+                </SfDialog>
+            }
+        </div>
+    </div>
+    <div id="linear-stepper-content">
+         @StepContent
+        
+        @if (showWindow4 != false) //4th window - Preview of document, signer addresses, and message
+        {
+                <SfAccordion>
+                    <AccordionItems>
+                      <AccordionItem Expanded=true>
+                          <HeaderTemplate>Signer Information</HeaderTemplate>
+                          <ContentTemplate>
+                              <table class="table">
+                                    <thead>
+                                        <tr>
+                                            <th>Signer Name</th>
+                                            <th>Signer Email</th>
+                                            <th>Actions</th>
+                                            <th></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var pair in SignerNameEmailPair)
+                                        {
+                                            <tr class="hover-element">
+                                                <td>@pair.Key</td>
+                                                <td>@pair.Value</td>
+                                                <td @onclick="@(() => EditRecipients(pair))">Edit</td>
+                                                <td @onclick="@(() => DeleteRecipients(pair))">Delete</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                          </ContentTemplate>
+                      </AccordionItem>
+                  </AccordionItems>
+            </SfAccordion>
+             <SfAccordion>
+                    <AccordionItems>
+                      <AccordionItem Expanded=true>
+                          <HeaderTemplate>Document Information</HeaderTemplate>
+                          <ContentTemplate>
+                             <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Document Name</th>
+                                        <th>Document Path</th>
+                                        <th>Actions</th>
+                                            <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var document in DocInfo)
+                                    {
+                                        <tr>
+                                            <td @onclick="() => OnOpen(document.Value)" class="hover-element">@document.Key</td> 
+                                            <td>@document.Value</td>
+                                            <td @onclick="() => OnOpen(document.Value)" class="hover-element">View</td>
+                                            <td @onclick="() => DeleteFile(document.Key)" class="hover-element">Delete</td>
+                                        </tr>
+                                    }
+                                </tbody> @*displays all documents*@
+                            </table>
+                          </ContentTemplate>
+                      </AccordionItem>
+                  </AccordionItems>
+            </SfAccordion>
+            <br />
+
+            <div>
+                <b>Subject: </b><br />
+                <p class="fixed-box">@MessageSubject</p> <br />
+                <b>Message: </b><br />
+                <p class="fixed-box-1">@MessageBody</p> <br />
+            </div>
+
+            try
+            {
+               @if (string.IsNullOrEmpty(SuccessMessage))
+                {
+                    @if (SeeDoc != false)
+                    {
+                        <div>
+                            <SfDialog Header="@DocumentPath" Width="90%" Height="90%" ShowCloseIcon="true">
+                          <SfPdfViewer2 @ref="PdfViewerInstance" DocumentPath="@DocumentPath" EnableTextSelection="@IsTextSelectionEnabled" EnableStickyNotesAnnotation="@IsStickyNotesEnabled" EnableCommentPanel="@EnableCommentPanel" ToolbarSettings="@ToolbarSettings" AnnotationSettings="@AnnotationSettings" ContextMenuSettings="@ContextMenuSettings" Height="775px" Width="100%">
+                           </SfPdfViewer2>
+                           <DialogEvents OnClose="@OnClose"></DialogEvents>
+                           </SfDialog>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <div class="alert alert-success">
+                        @SuccessMessage
+                    </div>
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error: {ex.Message}");
+            }
+        }
+        else if (showWindow3 != false) //3rd window Message for signer
+        {
+            try
+            {
+                @if (string.IsNullOrEmpty(SuccessMessage))
+                {
+                    <div>
+                        @if (string.IsNullOrEmpty(MessageBody) || string.IsNullOrEmpty(MessageSubject))
+                        {
+                            IsDisabled = true;
+                        }
+                        else
+                        {
+                            IsDisabled = false;
+                        }
+                    </div>
+
+                    <div class="control-wrapper">
+                        <SfDataForm ID="MyForm"
+                                    Model="@_sendFields"
+                                    ButtonsAlignment="FormButtonsAlignment.Left"OnValidSubmit="ValidSubmitHandler">
+                            <FormValidator>
+                                <DataAnnotationsValidator></DataAnnotationsValidator>
+                            </FormValidator>
+                            <FormItems>
+                                    <p>
+                                Subject: <br />
+                                <SfTextBox @bind-Value="MessageSubject" Placeholder="Enter Subject Line"></SfTextBox>
+                            </p>
+                                <br />
+                            <p>
+                                Body: <br />
+                                 <SfTextBox @bind-Value="MessageBody" Placeholder="Enter Message Body" Multiline=true></SfTextBox>
+                            </p>
+                            </FormItems>
+                            <FormButtons>
+                                 <SfButton class="button" @onclick="ConfirmDocumentComponents">Update</SfButton>
+                            </FormButtons>
+                        </SfDataForm>
+                    </div>
+                }
+                else
+                {
+                    <div class="alert alert-success">
+                        @SuccessMessage
+                    </div>
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error: {ex.Message}");
+            }
+        }
+        else if (showWindow2!= false)//Document preparation
+        {
+            try
+            {
+               <div>
+                        @if (string.IsNullOrEmpty(signerDocument))
+                        {
+                            IsDisabled = true;
+                        }
+                        else
+                        {
+                            IsDisabled = false;
+                        }
+                  </div>
+                @if (string.IsNullOrEmpty(SuccessMessage))
+                {
+                    <div class="col-lg-12">
+                         Upload your files!
+                         <SfUploader @ref="UploaderObj" AutoUpload="true">
+                             <UploaderEvents ValueChange="@OnChange" OnRemove="@OnRemove"></UploaderEvents>
+                         </SfUploader>
+                         <br />
+                    </div>
+
+                }
+                else
+                {
+                    <div class="alert alert-success">
+                        @SuccessMessage
+                    </div>
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error: {ex.Message}");
+            }
+        }
+        else @*first window*@
+        {
+            try
+            {
+                @if (string.IsNullOrEmpty(SuccessMessage))
+                {
+                     <div>
+                        @if (string.IsNullOrEmpty(signerName) || string.IsNullOrEmpty(signerEmail))
+                        {
+                            IsDisabled = true;
+                        }
+                        else
+                        {
+                            IsDisabled = false;
+                        }
+                    </div>
+                    <div class="control-wrapper">
+                        <SfDataForm ID="MyForm"
+                                    Model="@_sendFields"
+                                    ButtonsAlignment="FormButtonsAlignment.Left" OnValidSubmit="ValidSubmitHandler">
+                            <FormValidator>
+                                <DataAnnotationsValidator></DataAnnotationsValidator>
+                            </FormValidator>
+                            <FormItems>
+                        <FormGroup>
+                            <p>
+                                Signer Name: <br />
+                                <InputText @bind-Value="signerName" Placeholder="John Doe"></InputText>
+                            </p>
+                            <p>
+                                Signer Email: <br />
+                                 <InputText @bind-Value="signerEmail" Placeholder="someone@example.com"></InputText>
+                            </p>
+                             <FormButtons>
+                               <SfButton class="button" @onclick="@AddRecipients">Add Recipients</SfButton>
+                        </FormButtons>
+                        </FormGroup>
+                            </FormItems>
+                        </SfDataForm>
+                    </div>
+
+                }
+                else
+                {
+                    <div class="alert alert-success">
+                        @SuccessMessage
+                    </div>
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Error: {ex.Message}");
+            }
+        }
+    
+    </div>
+    </div>
+
+@code {
+    private bool linearMode { get; set; } = true;
+    private bool IsNext { get; set; } = true;
+    private bool IsPrevious { get; set; } = false;
+    private SfStepper LinearStepperComponent { get; set; }
+    private bool showWindow1 { get; set; } = true; //default set to true so that window 1 shows upon loading
+    private bool showWindow2 { get; set; } = false;
+    private bool showWindow3 { get; set; } = false;
+    private bool showWindow4 { get; set; } = false;
+    private bool showConfirmPopup { get; set; } = false;
+    private bool viewSuccess { get; set; } = false;
+    private bool viewFailure { get; set; } = false;
+
+    DocumentClient documentClient = new DocumentClient(new ApiClient("https://api.boldsign.com", "NzI2Nzg0OTUtZDYxNi00OWNmLTkxYjMtYzY0NmI2OWZjZTJm"));
+
+    private string FileName = string.Empty;
+    private string FileType = string.Empty;
+    const int MAX_FILESIZE = 5000 * 1024; // 5MB
+    private string signerName = string.Empty;
+    private string signerEmail = string.Empty;
+    private string signerDocument = string.Empty;
+    private bool isFormValid =>
+        !string.IsNullOrWhiteSpace(signerName) &&
+        !string.IsNullOrWhiteSpace(signerEmail);
+    private string errorMessage = string.Empty;
+    private bool success = false;
+    private string MessageBody { get; set; } = string.Empty;
+    private string MessageSubject { get; set; } = string.Empty;
+    private bool IsDisabled { get; set; } = true; //EDIT LATER can you still click through the stepper?
+    private bool SeeDoc { get; set; } = false;
+    public SfUploader UploaderObj;
+
+    List<DocumentSigner> DocumentSigners = new List<DocumentSigner>(); //People signing
+    List<IDocumentFile> DocumentsToBeSigned = new List<IDocumentFile>(); //Documents
+    List<KeyValuePair<string,string>> DocInfo = new  List<KeyValuePair<string,string>>(); //Document names and Document file paths
+
+    List<KeyValuePair<string, string>> SignerNameEmailPair = new List<KeyValuePair<string, string>>(); //people signing and their emails
+    List<string> SignerDocuments = new List<string>(); //Document names
+
+    SfPdfViewer2 PdfViewerInstance { get; set; }
+    bool IsDialogVisible { get; set; } = false;
+    private string DocumentPath { get; set; } = string.Empty;
+    private string DialogHeader { get; set; }
+    bool IsStickyNotesEnabled { get; set; } = true;
+    bool IsDialogOpened { get; set; } = false;
+    bool EnableCommentPanel { get; set; } = true;
+    PdfViewerAnnotationSettings AnnotationSettings { get; set; }
+    PdfViewerToolbarSettings ToolbarSettings { get; set; }
+    PdfViewerContextMenuSettings ContextMenuSettings { get; set; }
+    bool IsTextSelectionEnabled { get; set; } = false;
+    bool IsReadOnlyMode { get; set; } = false;
+    public string SuccessMessage { get; set; }
+    Document? Document { get; set; }
+
+    private MarkupString StepContent { get; set; } = new MarkupString("");
+
+    public class Data
+    {
+        public string FileName { get; set; }
+
+        public string DocumentPath { get; set; }
+    }
+
+    private async void SetStepperMode(bool isLinear)
+    {
+        linearMode = isLinear;
+        await LinearStepperComponent.ResetAsync();
+        UpdateStepContent(LinearStepperComponent.ActiveStep);
+    }
+
+    private async void GoToPreviousStep()
+    {
+        await LinearStepperComponent.PreviousStepAsync();
+        UpdateStepContent(LinearStepperComponent.ActiveStep);
+    }
+
+    private async void GoToNextStep()
+    {
+        await LinearStepperComponent.NextStepAsync();
+        UpdateStepContent(LinearStepperComponent.ActiveStep);
+    }
+
+    private void UpdateStepContent(int activeStep)
+    {
+        IsNext = activeStep < 3;
+        IsPrevious = activeStep > 0;
+        StepContent = activeStep switch
+        {
+            0 => new MarkupString(
+                ""),
+            1 => new MarkupString(
+                ""),
+            2 => new MarkupString(
+                ""),
+            3 => new MarkupString(
+               ""),
+            _ => StepContent
+        };
+
+        if (activeStep == 3)
+        {
+            showWindow4 = true;
+            showWindow3 = false;
+            showWindow2 = false;
+            showWindow1 = false;
+        }
+        else if (activeStep == 2)
+        {
+            showWindow4 = false;
+            showWindow3 = true;
+            showWindow2 = false;
+            showWindow1 = false;
+        }
+        else if (activeStep == 1)
+        {
+            showWindow4 = false; 
+            showWindow3 = false;
+            showWindow2 = true;
+            showWindow1 = false;
+        }
+        else if (activeStep == 0)
+        {
+            showWindow4 = false;
+            showWindow3 = false;
+            showWindow2 = false;
+            showWindow1 = true;
+        }
+    }
+
+    public async Task ValidSubmitHandler()
+    {
+        SuccessMessage = "Data updated Successfully!";
+        await Task.Delay(2000);
+        SuccessMessage = string.Empty;
+        StateHasChanged();
+    }
+
+    private void AddDocuments()
+    {
+        DocumentsToBeSigned.Add(
+            new DocumentFilePath
+            {
+                ContentType = "application/pdf",
+                FilePath = signerDocument,
+            }
+        );
+
+        SignerDocuments.Add(signerDocument); //should add file name
+
+        // signerDocument = string.Empty;
+    } //DocPrep
+
+    private void AddRecipients()
+    {
+        foreach (var document in DocumentSigners)
+        {
+            if (document.EmailAddress == signerEmail)
+            {
+                errorMessage = "Duplicate email address given";
+                return;
+            }
+        }
+
+        DocumentSigners.Add(
+            new DocumentSigner(
+                signerName: signerName,
+                signerType: SignerType.Signer,
+                signerEmail: signerEmail,
+                formFields: new List<BoldSign.Model.FormField>
+                {
+                    new BoldSign.Model.FormField(
+                        id: "Signature" + (DocumentSigners.Count() > 0 ? DocumentSigners.Count() : 0),
+                        type: FieldType.Signature,
+                        pageNumber: 1,
+                        bounds: new Rectangle(x: 50, y: 50, width: 200, height: 30)),
+                })
+        );
+
+        SignerNameEmailPair.Add(new KeyValuePair<string, string>(signerName, signerEmail));
+
+        signerName = string.Empty;
+        signerEmail = string.Empty;
+    } //SignerInfo
+
+    private async Task DeleteRecipients(KeyValuePair<string, string> pair)
+    {
+        Console.WriteLine("Working " + pair);
+
+        if (DocumentSigners.Count > 1)
+        {
+            foreach (var document in DocumentSigners)
+            {
+                if (document.Name == pair.Key && document.EmailAddress == pair.Value)
+                {
+                    signerName = pair.Key;
+                    signerEmail = pair.Value;
+
+                    DocumentSigners.Remove(document);
+                    break;
+                }
+
+                SignerNameEmailPair.Remove(pair);
+            }
+        }
+        else
+        {
+            viewFailure = true;
+            errorMessage = "Must have at least one signer";
+        }
+
+        SignerNameEmailPair.Remove(pair);
+
+        signerName = string.Empty;
+        signerEmail = string.Empty;
+
+        Console.WriteLine("Deleted " + pair);
+    } //Review! - SignerInfo
+
+    private void EditRecipients(KeyValuePair<string, string> pair)
+    {
+        showWindow4 = false;
+        UpdateStepContent(0); //brings to signer info page
+        foreach (var document in DocumentSigners)//deletes old information
+        {
+            signerName = pair.Key;
+            signerEmail = pair.Value;
+
+            if (document.Name == pair.Key && document.EmailAddress == pair.Value)
+            {
+                DocumentSigners.Remove(document);
+                break;
+            }
+
+            SignerNameEmailPair.Remove(pair);
+        }
+
+        linearMode = false;
+    } //some way to throw you back to the review page after editing?
+
+    private void ConfirmationPopup()
+    {
+        if (showConfirmPopup == false)
+        {
+            showConfirmPopup = true;
+        }
+        else
+        {
+            showConfirmPopup = false;
+        }
+    }
+
+    private void SendDocuments()
+    {
+        if (DocumentSigners.Count() > 0)
+        {
+            errorMessage = string.Empty;
+            try
+            {
+                var documentDetails = new SendForSign //Confirms signers and documents to be sent ONLY 
+                {
+                    Title = MessageSubject,
+                    Message = MessageBody,
+                    Signers = DocumentSigners,
+                    Files = DocumentsToBeSigned,
+                };
+
+                var documentCreated = documentClient.SendDocument(documentDetails);
+
+                errorMessage = string.Empty;
+            }
+            catch (Exception ex)
+            {
+                success = false;
+                errorMessage = $"Error: {ex.Message}";
+                viewFailure = true;
+            }
+
+            if (errorMessage == string.Empty)
+            {
+                success = true;
+                viewSuccess = true;
+            }
+        }
+        else
+        {
+            errorMessage = "Need to add at least one signature request recipient";
+        }
+
+        showConfirmPopup = false; //closes confirmation pop up
+    } //Review
+
+    private void ConfirmDocumentComponents()
+    {
+        try
+        {
+            var documentDetails = new SendForSign //Confirms Message and Subject line ONLY
+                {
+                    Title = MessageSubject,
+                    Message = MessageBody,
+                };
+        }
+        catch (Exception ex)
+        {
+            success = false;
+            errorMessage = $"Error: {ex.Message}";
+        }
+
+    } //Message
+
+    private async Task OnChange(UploadChangeEventArgs args)
+    {
+        try
+        {
+            foreach (var file in args.Files)
+            {
+                var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @"source\repos\BoldSignTestingAgain\BoldSignForReal\wwwroot\data", file.FileInfo.Name);
+                FileStream filestream = new FileStream(path, FileMode.Create, FileAccess.Write);
+                await file.File.OpenReadStream(long.MaxValue).CopyToAsync(filestream);
+                filestream.Close();
+
+                FileName = file.FileInfo.Name;
+                DocumentPath = path;
+
+                DocInfo.Add(new KeyValuePair<string, string>(FileName, DocumentPath));
+
+                signerDocument = file.FileInfo.Name;
+            }
+            AddDocuments();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+        }
+    } //DocPrep
+
+    private void OnRemove(RemovingEventArgs args)
+    {
+        try
+        {
+            foreach (var removeFile in args.FilesData)
+            {
+                foreach (var document in DocInfo)
+                {
+                    if (removeFile.Name == document.Key)
+                    { 
+                        DocumentPath = document.Value;
+
+                        var index = SignerDocuments.IndexOf(document.Key); //index of the doc ur trying to delete
+
+                        DocumentsToBeSigned.RemoveAt(index);
+
+                        File.Delete(DocumentPath);
+
+                        SignerDocuments.Remove(document.Key); //removes file name from list of signer documents
+
+                        DocInfo.Remove(new KeyValuePair<string, string>(document.Key, document.Value));
+
+                        signerDocument = string.Empty;
+                    }
+                }
+            }
+
+            if (SignerDocuments.Count == 0) //locks next button to make sure at least one file
+            {
+                IsDisabled = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+        }
+    } //DocPrep - WIP
+
+    private void DeleteFile(string selectedDocument)
+    {
+        try
+        {
+            string FileToDeleteName = selectedDocument;
+            foreach (var document in DocInfo)
+            {
+                if (FileToDeleteName == document.Key)
+                {
+                    DocumentPath = document.Value;
+
+                    var index = SignerDocuments.IndexOf(document.Key);
+
+                    //works to delete "top down" on document list, not any other way
+
+                    if (index != 0) //makes sure you have at least one file to send
+                    {
+                        DocumentsToBeSigned.RemoveAt(index); //index = -1
+
+                        File.Delete(DocumentPath); //works with DocumentPath but ehhhhh
+
+                        SignerDocuments.Remove(document.Key); //removes file name from list of signer documents
+
+                        DocInfo.Remove(new KeyValuePair<string, string>(document.Key, document.Value));
+                    }
+                    else
+                    {
+                        errorMessage = "Must have at least one file to send";
+                        viewFailure = true;
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(ex.Message);
+        }
+    }
+
+    private SendFields _sendFields = new SendFields()
+    {
+        signerName = "",
+        signerEmail = "isabel.seville@tegrit.com",
+        signerDocument = "",
+
+        DocumentTitle = "",
+        DocumentMessage = "",
+        MessageSubject=""
+
+    }; //SignerInfo + DocPrep
+
+    private void OnOpen(string fileToPath)
+    {
+        DocumentPath = fileToPath;
+        SeeDoc = true;
+        //Opens PDFViewer Dialog with correct DocumentPath, depending on what file you click
+    }
+
+    private void OnClose()
+    {
+        SeeDoc = false;
+        showConfirmPopup = false;
+        viewSuccess = false;
+        viewFailure = false;
+        //Closes PDFViewer Dialog, confirmation pop up, success pop up, and failure pop up
+    }
+
+}
+<style>
+    
+	.fixed-box {
+	width: 440px;
+	height: 45px;
+	padding: 10px;
+	background-color: white;
+	border: 1px solid darkgrey;
+	color: black;
+	box-sizing: border-box
+	}
+
+    .fixed-box-1 {
+	width: 440px;
+	height: 180px;
+	padding: 10px;
+	background-color: white;
+	border: 1px solid darkgrey;
+	color: black;
+	box-sizing: border-box
+	}
+
+     .hover-element:hover {
+        cursor: pointer;
+    }
+
+    @@font-face {
+        font-family: 'Linear_flow';
+        src: url(data:application/x-font-ttf;charset=utf-8;base64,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) format('truetype');
+        font-weight: normal;
+        font-style: normal;
+    }
+
+    [class^="sf-icon-"], [class*=" sf-icon-"] {
+        font-family: 'Linear_flow' !important;
+        speak: none;
+        font-style: normal;
+        font-weight: normal;
+        font-variant: normal;
+        text-transform: none;
+        line-height: inherit;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+    }
+
+    .sf-icon-form:before {
+        content: "\e700";
+    }
+
+    .sf-icon-tasksheet:before {
+        content: "\e701";
+    }
+
+    .sf-icon-progress:before {
+        content: "\e702";
+    }
+
+    .sf-icon-submit:before {
+        content: "\e703";
+    }
+
+    #linear-stepper-section {
+        text-align: center;
+    }
+
+    .linear-stepper-control {
+        margin: 45px 100px;
+    }
+
+    .linear-stepper-options {
+        margin: 30px 100px;
+    }
+
+    #linear-stepper-content {
+        height: 400px;
+        width: 75%;
+        margin: 0px 105px;
+    }
+
+    @@media only screen and (max-width: 965px) {
+        .linear-stepper-control {
+            width: 100%;
+            margin: 30px auto;
+        }
+
+        #linear-stepper-content, .linear-stepper-options {
+            margin: 30px 0px 0px 0px;
+            width: auto;
+            height: auto;
+            left: 25%;
+        }
+    .status-box
+    {
+        height: 200px;
+        width: 75%;
+        margin: 0px 105px;
+    }
+    }
+
+     .file-name-container {
+        display: flex;
+        justify-content: left;
+    }
+
+    .file-name-content {
+        display: flex;
+        align-items: center;
+    }
+
+    .icon-and-text {
+        display: flex;
+        align-items: left;
+    }
+
+    .file-name-text {
+        text-align: center;
+        margin-left: 8px;
+        margin-top: 5px;
+    }
+     .multiline{
+        margin-top: 60px;
+        width: 20%;
+    }
+    .button {
+		background-color: #0d6efd;
+		color: white;
+		border: 2px solid #0d6efd;
+	}
+
+		.button:hover {
+			background-color: #195AB9;
+			color: lightgrey;
+		}
+</style>

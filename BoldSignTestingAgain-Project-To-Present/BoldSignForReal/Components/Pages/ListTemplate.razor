@@ -1,0 +1,388 @@
+﻿@page "/listtemplate"
+@using System.Globalization
+@using BoldSignForReal.Services
+@rendermode InteractiveServer
+@inject IJSRuntime JSRuntime
+@inject NavigationManager NavigationManager
+@inject PersistentComponentState state
+@inject TemplateListService ListService
+@using Syncfusion.Blazor.Grids
+@using Syncfusion.Blazor.Data
+@using Syncfusion.Blazor.SfPdfViewer
+@using Syncfusion.Blazor.Popups
+@implements IDisposable
+
+<h3>ListTemplate</h3>
+
+<span class="clickable">
+    <SfGrid DataSource="@Templates" AllowPaging="true" @ref="Grid" AllowSelection="false">
+        <GridEvents OnRecordClick="ShowDetails" TValue="Template"> </GridEvents>
+        <GridColumns>
+            <GridColumn Field="TemplateId" HeaderText="ID" Width="200"></GridColumn>
+            <GridColumn Field="MessageTitle" HeaderText="Title" Width="250"></GridColumn>
+            <GridColumn Field="Status" HeaderText="Status" Width="150"></GridColumn>
+            <GridColumn Field="CreatedDate" HeaderText="Created" Width="150"></GridColumn>
+        </GridColumns>
+    </SfGrid>
+</span>
+
+@* @if (Selected_Template != null && showWindow == true)
+{
+    <SfGrid DataSource="@(new List<Template> { Selected_Template })"  AllowPaging="false" @ref="Grid" AllowSelection="false">
+        <GridColumns>
+            <GridColumn Field="TemplateId" HeaderText="ID" Width="200"></GridColumn>
+            <GridColumn Field="MessageTitle" HeaderText="Title" Width="250"></GridColumn>
+            <GridColumn Field="Status" HeaderText="Status" Width="150"></GridColumn>
+            <GridColumn Field="CreatedDate" HeaderText="Created" Width="150"></GridColumn>
+        </GridColumns>
+    </SfGrid>
+} *@
+
+@if (Selected_Template != null && showWindow == true)
+{
+    <div class="modal show d-block pb-45 fs-14 mb-0" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Template Detials</h5>
+                    <button type="button" class="btn-close" @onclick="CloseModal"> </button>
+                </div>
+                <div class="d-flex pb-3 ml-3 font-weight-normal align-items-center">
+                    <div class="col-md-3 fs-14  overview_left  text-right pl-0">Template ID: </div>
+                    <div class="col-md-9 fs-14 overview_right">@Selected_Template.TemplateId</div>
+                </div>
+                <div class="d-flex pb-3 ml-3 font-weight-normal align-items-center">
+                    <div class="col-md-3 fs-14  overview_left  text-right pl-0">Message Title: </div>
+                    <div class="col-md-9 fs-14 overview_right">@Selected_Template.MessageTitle</div>
+                </div>
+                <div class="d-flex pb-3 ml-3 font-weight-normal align-items-center">
+                    <div class="col-md-3 fs-14  overview_left  text-right pl-0">Status: </div>
+                    <div class="col-md-9 fs-14 overview_right">@Selected_Template.Status</div>
+                </div>
+                <div class="d-flex pb-3 ml-3 font-weight-normal align-items-center">
+                    <div class="col-md-3 fs-14  overview_left  text-right pl-0">Roles: </div>
+                    <div class="col-md-9 fs-14 overview_right">@string.Join(", ", Selected_Template.Roles)</div>
+                </div>
+                <div class="d-flex pb-3 ml-3 font-weight-normal align-items-center">
+                    <div class="col-md-3 fs-14  overview_left  text-right pl-0">Created: </div>
+                    <div class="col-md-9 fs-14 overview_right">@Selected_Template.CreatedDate</div>
+                </div>
+                <div class="d-flex pb-3 ml-3 font-weight-normal align-items-center">
+                    <div class="col-md-3 fs-14  overview_left  text-right pl-0">Activity By: </div>
+                    <div class="col-md-9 fs-14 overview_right">@Selected_Template.ActivityBy</div>
+                </div>
+                <div class="d-flex pb-3 ml-3 font-weight-normal align-items-center">
+                    <div class="col-md-3 fs-14  overview_left  text-right pl-0">Activity Date: </div>
+                    <div class="col-md-9 fs-14 overview_right">@Selected_Template.ActivityDate</div>
+                </div>
+
+                <div class="flex-container">
+                    <button class="btn btn-primary" @onclick="() => DownloadTemplate()">Download</button>
+                    <div class="spacer"></div>
+                    <button class="btn btn-primary" @onclick="() => ViewTemplate()">View</button>
+                    <div class="spacer"></div>
+                    <button class="btn btn-primary" @onclick="() => DeleteTemplate()">Delete</button>
+                    <div class="spacer"></div>
+                    <button class="btn btn-primary" @onclick="() => SendDocumentFromTemplate()">Send for Signature</button>
+                </div>
+                
+                @if (!string.IsNullOrEmpty(errorMessage))
+                {
+                    <div class="alert alert-danger">@errorMessage </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@if (viewTemplate != false)
+{
+    <div>
+        <SfDialog DialogHeader="@DocumentPath" Width="90%" Height="90%" IsModal=true ShowCloseIcon="true">
+            <SfPdfViewer2 @ref="PdfViewerInstance" DocumentPath="@DocumentPath"
+                          Height="775px" Width="100%">
+            </SfPdfViewer2>
+            <DialogEvents Opened="ViewTemplate" Closed="CloseModal"></DialogEvents>
+        </SfDialog>
+    </div>
+}
+<style>
+    .sign-button {
+        background-color: #0565FF;
+        color: white;
+        border: none;
+        padding: 10px 15px;
+        text-align: center;
+        text-decoration: none;
+        display: inline-block;
+        font-size: 16px;
+        margin-top: 10px;
+        cursor: pointer;
+        border-radius: 4px;
+        width: 100%;
+    }
+
+    .sign-button:hover {
+        background-color: #004cbf;
+    }
+    
+    .clickable:hover {
+        cursor: pointer;
+    }
+
+    .flex-container {
+        display: flex;
+        margin: auto;
+        padding: 5px;
+    }
+
+    .flex-container-small {
+        display: flex;
+        margin: auto;
+        padding: 1px;
+    }
+
+    .spacer {
+        font-size: 0;
+        width: 15px;
+        line-height: 0;
+    }
+
+    .form-container {
+        margin-top: 20px;
+        padding: 20px;
+        border: 1px solid #ccc;
+        border-radius: 5px;
+        width: 100%;
+        max-width: 500px;
+        margin-bottom: 20px;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+    }
+
+    .form-group {
+        margin-bottom: 15px;
+        padding: 20px;
+        width: 100%;
+        max-width: 250px;
+        margin-bottom: 20px;
+        justify-content: center;
+        align-items: center;
+        text-align: center;
+    }
+</style>
+
+
+@code {
+    TemplateClient templateClient = new TemplateClient(new ApiClient("https://api.boldsign.com", "NzI2Nzg0OTUtZDYxNi00OWNmLTkxYjMtYzY0NmI2OWZjZTJm"));
+
+    private bool viewTemplate { get; set; } = false;
+    private PersistingComponentStateSubscription persistingSubscription;
+    private string name = "Document Data List";
+    SfPdfViewer2 PdfViewerInstance { get; set; }
+    bool IsDialogVisible { get; set; } = false;
+    private string DocumentPath { get; set; } = string.Empty;
+    private string DialogHeader { get; set; }
+
+    private SfGrid<Template> Grid;
+
+    public class Template
+    {
+        public string? TemplateId { get; set; }
+
+        public string? MessageTitle { get; set; }
+
+        public DocumentStatus Status { get; set; }
+
+        public DateTime? CreatedDate { get; set; }
+
+        public string? ActivityBy { get; set; }
+
+        public DateTime? ActivityDate { get; set; }
+
+        public List<string> Roles { get; set; }
+
+        public List<string> Files { get; set; }
+
+        public Template(string TemplateId, string MessageTitle, DocumentStatus Status, long CreatedDate, string ActivityBy, long? ActivityDate, List<string> Roles, List<string> Files)
+        {
+            this.TemplateId = TemplateId;
+            this.MessageTitle = MessageTitle;
+            this.Status = Status;
+            this.CreatedDate = LongToDateTime(CreatedDate);
+            this.ActivityBy = ActivityBy;
+            this.ActivityDate = LongToDateTime(ActivityDate);
+            this.Roles = Roles;
+            this.Files = Files;
+        }
+
+        private DateTime LongToDateTime(long? date)
+        {
+            DateTime dateTime = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds((double) date).AddHours(-4);
+            return dateTime;
+        }
+    }
+
+    TemplateRecords templateList = new TemplateRecords();
+    List<Template> Templates = new List<Template>();
+    Template? Selected_Template;
+    TemplateProperties? Template_Properties;
+    private string errorMessage = string.Empty;
+    private bool showWindow = false;
+
+    protected override void OnInitialized()
+    {
+        persistingSubscription = state.RegisterOnPersisting(PersistData);
+
+        if (state.TryTakeFromJson<TemplateRecords>(name, out var persistedList))
+        {
+            templateList = persistedList;
+        }
+        else
+        {
+            if (ListService.TemplateList != null)
+            {
+                templateList = ListService.TemplateList;
+            }
+            else
+            {
+                Console.WriteLine("Calling Template Client");
+                templateList = templateClient.ListTemplates(1);
+                ListService.TemplateList = templateList;
+
+            }
+        }
+
+        foreach (var template in templateList.Result)
+        {
+            Template_Properties = templateClient.GetProperties(template.DocumentId);
+            List<string> Roles = new List<string>();
+            List<string> Files = new List<string>();
+            foreach (var file in Template_Properties.Files)
+            {
+                Files.Add(file.DocumentName);
+            }
+            foreach (var role in Template_Properties.Roles)
+            {
+                Roles.Add(role.Name);
+            }
+
+            Templates.Add(new Template(
+                template.DocumentId, 
+                template.MessageTitle, 
+                (DocumentStatus) template.Status, 
+                template.CreatedDate,
+                template.ActivityBy,
+                template.ActivityDate,
+                Roles,
+                Files
+            ));
+        }
+    }
+
+    private Task PersistData()
+    {
+        state.PersistAsJson(name, templateList);
+        return Task.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        persistingSubscription.Dispose();
+    }
+
+    private void ShowDetails(RecordClickEventArgs<Template> args)
+    {
+        // Find the original BoldSign.Model.Template from the templateList
+        Selected_Template = args.RowData;
+        Template_Properties = templateClient.GetProperties(Selected_Template.TemplateId);
+        showWindow = true;
+    }
+
+    private void ViewTemplate()
+    {
+        templateClient.DownloadTemplate($"{Selected_Template.TemplateId}");
+
+        var selectedTemplate = Selected_Template;
+        var route = System.Environment.ExpandEnvironmentVariables("%userprofile%/source/repos/BoldSignTestingAgain/BoldSignForReal");
+        try
+        {
+            foreach (var document in Template_Properties.Files)
+            {
+                var documentStream = templateClient.DownloadTemplate(selectedTemplate.TemplateId);
+                using (var fileStream = File.Create(Path.Combine(route, $"{document.DocumentName}.pdf")))
+                {
+                    documentStream.CopyTo(fileStream);
+                }
+
+                DocumentPath = $"{document.DocumentName}";
+
+                errorMessage = string.Empty;
+                viewTemplate = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+
+
+    }
+
+    private void CloseModal()
+    {
+        viewTemplate = false;
+        Selected_Template = null;
+        showWindow = false;
+        errorMessage = string.Empty;
+
+        foreach (var tempProp in Template_Properties.Files)
+        {
+            File.Delete(tempProp.DocumentName);
+        }
+    }
+
+    private void DownloadTemplate()
+    {
+        var selectedTemplate = Selected_Template;
+        var route = System.Environment.ExpandEnvironmentVariables("%userprofile%/downloads/");
+        try
+        {
+            foreach (var document in Template_Properties.Files)
+            {
+                var documentStream = templateClient.DownloadTemplate(selectedTemplate.TemplateId);
+                using (var fileStream = File.Create(Path.Combine(route, $"{document.DocumentName}.pdf")))
+                {
+                    documentStream.CopyTo(fileStream);
+                }
+            }
+
+            errorMessage = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+    }
+
+    private void DeleteTemplate()
+    {
+        try
+        {
+            templateClient.DeleteTemplate(Selected_Template.TemplateId);
+
+            Selected_Template = null;
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error: {ex.Message}";
+        }
+    }
+
+    private void SendDocumentFromTemplate()
+    {
+        NavigationManager.NavigateTo($"/sendtemplate/{Selected_Template.TemplateId}");
+    }
+}

@@ -1,0 +1,45 @@
+{
+  "Files": [
+    {
+      "Id": "C:\\Users\\isabel.seville\\source\\repos\\BoldSignTestingAgain\\BlazorSfPdfViewer\\obj\\Debug\\net8.0\\scopedcss\\projectbundle\\BlazorSfPdfViewer.bundle.scp.css",
+      "PackagePath": "staticwebassets\\BlazorSfPdfViewer.0g4eyzrqyu.bundle.scp.css"
+    },
+    {
+      "Id": "C:\\Users\\isabel.seville\\source\\repos\\BoldSignTestingAgain\\BlazorSfPdfViewer\\wwwroot\\app.css",
+      "PackagePath": "staticwebassets\\app.css"
+    },
+    {
+      "Id": "C:\\Users\\isabel.seville\\source\\repos\\BoldSignTestingAgain\\BlazorSfPdfViewer\\wwwroot\\bootstrap\\bootstrap.min.css",
+      "PackagePath": "staticwebassets\\bootstrap\\bootstrap.min.css"
+    },
+    {
+      "Id": "C:\\Users\\isabel.seville\\source\\repos\\BoldSignTestingAgain\\BlazorSfPdfViewer\\wwwroot\\bootstrap\\bootstrap.min.css.map",
+      "PackagePath": "staticwebassets\\bootstrap\\bootstrap.min.css.map"
+    },
+    {
+      "Id": "C:\\Users\\isabel.seville\\source\\repos\\BoldSignTestingAgain\\BlazorSfPdfViewer\\wwwroot\\favicon.png",
+      "PackagePath": "staticwebassets\\favicon.png"
+    },
+    {
+      "Id": "obj\\Debug\\net8.0\\staticwebassets\\msbuild.BlazorSfPdfViewer.Microsoft.AspNetCore.StaticWebAssetEndpoints.props",
+      "PackagePath": "build\\Microsoft.AspNetCore.StaticWebAssetEndpoints.props"
+    },
+    {
+      "Id": "obj\\Debug\\net8.0\\staticwebassets\\msbuild.BlazorSfPdfViewer.Microsoft.AspNetCore.StaticWebAssets.props",
+      "PackagePath": "build\\Microsoft.AspNetCore.StaticWebAssets.props"
+    },
+    {
+      "Id": "obj\\Debug\\net8.0\\staticwebassets\\msbuild.build.BlazorSfPdfViewer.props",
+      "PackagePath": "build\\BlazorSfPdfViewer.props"
+    },
+    {
+      "Id": "obj\\Debug\\net8.0\\staticwebassets\\msbuild.buildMultiTargeting.BlazorSfPdfViewer.props",
+      "PackagePath": "buildMultiTargeting\\BlazorSfPdfViewer.props"
+    },
+    {
+      "Id": "obj\\Debug\\net8.0\\staticwebassets\\msbuild.buildTransitive.BlazorSfPdfViewer.props",
+      "PackagePath": "buildTransitive\\BlazorSfPdfViewer.props"
+    }
+  ],
+  "ElementsToRemove": []
+}
